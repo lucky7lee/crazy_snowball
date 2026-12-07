@@ -274,11 +274,19 @@ window.SnowEngine = (() => {
       // AI internal state
       aiGoalX: x,
       aiGoalY: y,
-      aiThinkTimer: 0.25 + Math.random() * 0.4,
-      aiCooldown: 0.5 + Math.random() * 0.7,
+      aiThinkTimer: 0.15 + Math.random() * 0.35,
+      aiCooldown: 0.4 + Math.random() * 0.6,
       aiDodgeTimer: 0,
       aiDodgeVx: 0,
       aiDodgeVy: 0,
+      aiFlankTimer: 0,
+      aiFlankX: x,
+      aiFlankY: y,
+      aiHoldTimer: 0,
+      aiSeekTimer: 0,
+      aiStuckTimer: 0,
+      aiLastCheckX: x,
+      aiLastCheckY: y,
       aiState: 'ROAM',
       aiPackSoundTick: 0
     };
@@ -961,15 +969,160 @@ window.SnowEngine = (() => {
     moveCharacterSmooth(ch, tvx, tvy, PLAYER_SPEED, dt, 15);
   }
 
-  // ==================== AI CHARACTER BRAIN (Smooth & Natural) ====================
+  // ==================== AI CHARACTER BRAIN (Active, Anti-Stuck, Anti-Lineup) ====================
+  function isSpotCrowded(x, y, selfCh, minDist = 66) {
+    for (let i = 0; i < chars.length; i++) {
+      const o = chars[i];
+      if (o === selfCh || !o.alive || o.team !== selfCh.team) continue;
+      if (Math.hypot(o.x - x, o.y - y) < minDist) return true;
+      if (o.role === 'AI' && Math.hypot(o.aiGoalX - x, o.aiGoalY - y) < minDist * 0.8) return true;
+    }
+    return false;
+  }
+
+  function isPointInsideAnyObstacle(x, y, pad = CHAR_RADIUS + 10) {
+    const activeObs = getActiveObstacles();
+    for (let i = 0; i < activeObs.length; i++) {
+      if (pointNearObstacle(x, y, activeObs[i], pad)) return true;
+    }
+    return false;
+  }
+
+  function pickSpreadOpenSpot(ch, preferForward = false) {
+    const b = getTerritoryBounds(ch.team);
+    let bestX = W * 0.5;
+    let bestY = (b.minY + b.maxY) * 0.5;
+    let bestScore = -Infinity;
+
+    for (let k = 0; k < 8; k++) {
+      const cx = b.minX + 20 + Math.random() * (b.maxX - b.minX - 40);
+      let cy;
+      if (preferForward) {
+        cy = ch.team === 'A'
+          ? b.minY + 14 + Math.random() * 115
+          : b.maxY - 14 - Math.random() * 115;
+      } else {
+        cy = b.minY + 20 + Math.random() * (b.maxY - b.minY - 40);
+      }
+
+      if (isPointInsideAnyObstacle(cx, cy, CHAR_RADIUS + 14)) continue;
+
+      let score = 0;
+      // Reward distance from living teammates (prevents conga lines!)
+      let nearestAlly = 999;
+      chars.forEach((other) => {
+        if (other === ch || !other.alive || other.team !== ch.team) return;
+        const d = Math.hypot(other.x - cx, other.y - cy);
+        if (d < nearestAlly) nearestAlly = d;
+        if (other.role === 'AI') {
+          const gd = Math.hypot(other.aiGoalX - cx, other.aiGoalY - cy);
+          if (gd < nearestAlly) nearestAlly = gd;
+        }
+      });
+      score += Math.min(nearestAlly, 160);
+
+      // Prefer a fresh spot not too close to current spot so AI visibly moves
+      const moveDist = Math.hypot(cx - ch.x, cy - ch.y);
+      if (moveDist > 65 && moveDist < 260) score += 45;
+
+      // Slight bonus for clear sightline to at least one enemy
+      const enemies = chars.filter((c) => c.alive && c.team !== ch.team);
+      if (enemies.some((e) => !isLineBlockedByObstacle(cx, cy, e.x, e.y))) {
+        score += 55;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = cx;
+        bestY = cy;
+      }
+    }
+    return { x: bestX, y: bestY };
+  }
+
+  function findClearFlankPoint(ch, enemies) {
+    const b = getTerritoryBounds(ch.team);
+    const frontY = ch.team === 'A' ? b.minY + 22 : b.maxY - 22;
+    const midY = ch.team === 'A' ? b.minY + 88 : b.maxY - 88;
+    const backY = ch.team === 'A' ? b.maxY - 46 : b.minY + 46;
+
+    const laneXs = [56, 138, 220, 320, 402, 484];
+    const rowYs = [frontY, midY, backY];
+
+    let best = null;
+    let bestScore = -Infinity;
+
+    for (let r = 0; r < rowYs.length; r++) {
+      for (let c = 0; c < laneXs.length; c++) {
+        const px = laneXs[c] + (Math.random() - 0.5) * 18;
+        const py = rowYs[r];
+        if (isPointInsideAnyObstacle(px, py, CHAR_RADIUS + 12)) continue;
+
+        let visibleEnemies = 0;
+        for (let i = 0; i < enemies.length; i++) {
+          if (!isLineBlockedByObstacle(px, py, enemies[i].x, enemies[i].y)) {
+            visibleEnemies++;
+          }
+        }
+        if (visibleEnemies === 0) continue;
+
+        const travelDist = Math.hypot(px - ch.x, py - ch.y);
+        let score = visibleEnemies * 90 - travelDist * 0.45;
+        if (isSpotCrowded(px, py, ch, 56)) score -= 95;
+        if (r === 0) score += 28; // Forward midline opens wider firing angles!
+
+        if (score > bestScore) {
+          bestScore = score;
+          best = { x: px, y: py };
+        }
+      }
+    }
+
+    return best || pickSpreadOpenSpot(ch, true);
+  }
+
   function updateAiChar(ch, dt, cfg) {
     const enemies = chars.filter((c) => c.alive && c.team !== ch.team);
     if (enemies.length === 0) return;
 
+    // When no human player is alive (AI-only spectate showdown), ramp up action so AIs never stall!
+    const anyHumanAlive = chars.some((c) => c.alive && c.role === 'PLAYER');
+    const spectateBoost = !anyHumanAlive;
+    const effCoverSkill = spectateBoost ? cfg.coverSkill * 0.35 : cfg.coverSkill * 0.78;
+    const effCooldownMul = spectateBoost ? 0.72 : 1.0;
+
     ch.aiCooldown = Math.max(0, ch.aiCooldown - dt);
     ch.aiThinkTimer -= dt;
+    if (ch.aiFlankTimer > 0) ch.aiFlankTimer = Math.max(0, ch.aiFlankTimer - dt);
 
-    // Maintain smooth dodge commitment so AI glides in an arc rather than jittering
+    // Anti-Stuck Failsafe Watchdog (never stays frozen behind obstacle or teammates!)
+    if (!ch.isPacking) {
+      ch.aiStuckTimer += dt;
+      if (ch.aiStuckTimer >= 0.65) {
+        const moved = Math.hypot(ch.x - ch.aiLastCheckX, ch.y - ch.aiLastCheckY);
+        ch.aiLastCheckX = ch.x;
+        ch.aiLastCheckY = ch.y;
+        ch.aiStuckTimer = 0;
+
+        if (moved < 15) {
+          // Unstick immediately! Pick a wide-open lane away from obstacles & teammates
+          const fresh = pickSpreadOpenSpot(ch, ch.hasSnowball);
+          ch.aiGoalX = fresh.x;
+          ch.aiGoalY = fresh.y;
+          ch.aiFlankX = fresh.x;
+          ch.aiFlankY = fresh.y;
+          ch.aiFlankTimer = ch.hasSnowball ? 0.9 : 0;
+          ch.aiState = 'ROAM';
+          ch.aiSeekTimer = 0;
+        }
+      }
+    } else {
+      ch.aiStuckTimer = 0;
+      ch.aiLastCheckX = ch.x;
+      ch.aiLastCheckY = ch.y;
+    }
+
+    // Maintain smooth dodge commitment
     if (ch.aiDodgeTimer > 0) {
       ch.aiDodgeTimer = Math.max(0, ch.aiDodgeTimer - dt);
       moveCharacterSmooth(ch, ch.aiDodgeVx, ch.aiDodgeVy, cfg.moveSpeed, dt, 9.5);
@@ -999,6 +1152,7 @@ window.SnowEngine = (() => {
           activeObs.forEach((o) => {
             if (pointNearObstacle(tx, ty, o, CHAR_RADIUS + 8)) sc -= 90;
           });
+          if (isSpotCrowded(tx, ty, ch, 52)) sc -= 45;
           return sc;
         };
 
@@ -1013,18 +1167,28 @@ window.SnowEngine = (() => {
 
     // 2. Currently packing a snowball
     if (ch.isPacking) {
+      ch.aiHoldTimer = 0;
+      ch.aiSeekTimer = 0;
       moveCharacterSmooth(ch, 0, 0, cfg.moveSpeed, dt, 14);
       ch.packing += dt / cfg.packTime;
       if (ch.packing >= 1) {
         ch.packing = 0;
         ch.isPacking = false;
         ch.hasSnowball = true;
+        // Immediately pick a fresh active attack/strafe spot after packing!
+        const nextSpot = pickSpreadOpenSpot(ch, true);
+        ch.aiGoalX = nextSpot.x;
+        ch.aiGoalY = nextSpot.y;
       }
       return;
     }
 
-    // 3. Has snowball -> Aim, Peek smoothly around cover if blocked, and Throw
+    // 3. Has snowball -> Actively find a clear firing lane, flank out of cover, and throw!
     if (ch.hasSnowball) {
+      ch.aiHoldTimer += dt;
+      ch.aiSeekTimer = 0;
+
+      // Prefer an enemy with an actual clear line of sight right now!
       const target = pickBestTarget(ch, enemies, cfg);
       const dist = Math.hypot(target.x - ch.x, target.y - ch.y);
       const flightTime = dist / cfg.throwSpeed;
@@ -1035,13 +1199,18 @@ window.SnowEngine = (() => {
       const enemyBounds = getTerritoryBounds(target.team);
       aimY = Math.max(enemyBounds.minY, Math.min(enemyBounds.maxY, aimY));
 
-      const blocked = cfg.losCheck && isLineBlockedByObstacle(ch.x, ch.y, aimX, aimY);
+      const ownBlocked = isLineBlockedByObstacle(ch.x, ch.y, aimX, aimY);
+      const shouldCheckLos = cfg.losCheck || spectateBoost;
 
-      if (blocked) {
-        const sideDir = ch.x < W / 2 ? 1 : -1;
-        const stepX = ch.x + sideDir * 78;
-        const stepY = ch.team === 'A' ? Math.max(MID_Y + 48, ch.y - 30) : Math.min(MID_Y - 48, ch.y + 30);
-        steerTowardSmooth(ch, stepX, stepY, cfg.moveSpeed, dt);
+      // If shot is blocked AND AI hasn't held too long (< 2.3s), flank smoothly to a verified clear-shot lane!
+      if (shouldCheckLos && ownBlocked && ch.aiHoldTimer < 2.3) {
+        if (ch.aiFlankTimer <= 0 || Math.hypot(ch.aiFlankX - ch.x, ch.aiFlankY - ch.y) < 18) {
+          const flank = findClearFlankPoint(ch, enemies);
+          ch.aiFlankX = flank.x;
+          ch.aiFlankY = flank.y;
+          ch.aiFlankTimer = 1.25;
+        }
+        steerTowardSmooth(ch, ch.aiFlankX, ch.aiFlankY, cfg.moveSpeed, dt);
         return;
       }
 
@@ -1052,45 +1221,72 @@ window.SnowEngine = (() => {
         const tx = ch.x + Math.cos(finalAngle) * 300;
         const ty = ch.y + Math.sin(finalAngle) * 300;
         throwSnowball(ch, tx, ty, cfg.throwSpeed);
-        ch.aiCooldown = cfg.postThrowCooldown * (0.75 + Math.random() * 0.5);
+        ch.aiHoldTimer = 0;
+        ch.aiFlankTimer = 0;
+        ch.aiCooldown = cfg.postThrowCooldown * effCooldownMul * (0.75 + Math.random() * 0.45);
         ch.aiThinkTimer = 0;
         return;
       } else {
-        steerTowardSmooth(ch, ch.aiGoalX, ch.aiGoalY, cfg.moveSpeed * 0.85, dt);
+        // Keep actively strafing to open space while waiting for cooldown (never freeze!)
+        if (Math.hypot(ch.aiGoalX - ch.x, ch.aiGoalY - ch.y) < 22) {
+          const strafe = pickSpreadOpenSpot(ch, true);
+          ch.aiGoalX = strafe.x;
+          ch.aiGoalY = strafe.y;
+        }
+        steerTowardSmooth(ch, ch.aiGoalX, ch.aiGoalY, cfg.moveSpeed * 0.9, dt);
         return;
       }
     }
 
-    // 4. Needs snowball -> Move behind cover (if obstacles remain) or roam smoothly and pack
+    // 4. Needs snowball -> Spread cleanly (max 1 AI per cover obstacle!) or roam open lane & pack
+    ch.aiHoldTimer = 0;
+    ch.aiSeekTimer += dt;
+
     if (ch.aiThinkTimer <= 0) {
-      ch.aiThinkTimer = cfg.thinkInterval * (0.85 + Math.random() * 0.5);
+      ch.aiThinkTimer = Math.max(0.55, cfg.thinkInterval * 1.45) * (0.85 + Math.random() * 0.4);
       const mySideObs = getActiveObstacles().filter((o) => (ch.team === 'A' ? o.y > MID_Y : o.y < MID_Y));
-      const useCover = mySideObs.length > 0 && Math.random() < cfg.coverSkill;
+
+      // Find an UNOCCUPIED obstacle on own side so multiple AIs NEVER line up behind the same cover!
+      const freeObs = mySideObs.filter((o) => {
+        const cy = ch.team === 'A'
+          ? Math.min(H - 36, o.y + o.h * 0.5 + CHAR_RADIUS + 26)
+          : Math.max(36, o.y - o.h * 0.5 - CHAR_RADIUS - 26);
+        return !isSpotCrowded(o.x, cy, ch, 68);
+      });
+
+      const useCover = freeObs.length > 0 && Math.random() < effCoverSkill;
 
       if (useCover) {
-        let bestObs = mySideObs[0];
+        let bestObs = freeObs[0];
         let bestD = Infinity;
-        mySideObs.forEach((o) => {
+        freeObs.forEach((o) => {
           const d = Math.hypot(o.x - ch.x, o.y - ch.y);
           if (d < bestD) { bestD = d; bestObs = o; }
         });
-        ch.aiGoalX = bestObs.x + (Math.random() - 0.5) * (bestObs.w * 0.45);
+        ch.aiGoalX = Math.max(40, Math.min(W - 40, bestObs.x + (Math.random() - 0.5) * (bestObs.w * 0.35)));
+        // Place safely OUTSIDE obstacle avoidance ring so AI smoothly arrives and packs!
         ch.aiGoalY = ch.team === 'A'
-          ? Math.min(H - 40, bestObs.y + bestObs.h * 0.5 + CHAR_RADIUS + 16)
-          : Math.max(40, bestObs.y - bestObs.h * 0.5 - CHAR_RADIUS - 16);
+          ? Math.min(H - 36, bestObs.y + bestObs.h * 0.5 + CHAR_RADIUS + 26)
+          : Math.max(36, bestObs.y - bestObs.h * 0.5 - CHAR_RADIUS - 26);
         ch.aiState = 'COVER_PACK';
       } else {
-        const bounds = getTerritoryBounds(ch.team);
-        ch.aiGoalX = 52 + Math.random() * (W - 104);
-        ch.aiGoalY = bounds.minY + 34 + Math.random() * (bounds.maxY - bounds.minY - 68);
+        const spot = pickSpreadOpenSpot(ch, spectateBoost);
+        ch.aiGoalX = spot.x;
+        ch.aiGoalY = spot.y;
         ch.aiState = 'ROAM';
       }
     }
 
     const distToGoal = Math.hypot(ch.aiGoalX - ch.x, ch.aiGoalY - ch.y);
-    if (distToGoal < 24 || (ch.aiState === 'ROAM' && distToGoal < 52 && Math.random() < 0.08 + cfg.stage * 0.006)) {
+    // Guarantee AI starts packing once arrived OR after seeking for 1.6s (never wanders/stalls forever!)
+    if (
+      distToGoal < 28 ||
+      ch.aiSeekTimer > 1.6 ||
+      (ch.aiState === 'ROAM' && distToGoal < 58 && Math.random() < 0.1 + cfg.stage * 0.005)
+    ) {
       ch.isPacking = true;
       ch.packing = 0;
+      ch.aiSeekTimer = 0;
     } else {
       steerTowardSmooth(ch, ch.aiGoalX, ch.aiGoalY, cfg.moveSpeed, dt);
     }
@@ -1122,18 +1318,20 @@ window.SnowEngine = (() => {
   }
 
   function pickBestTarget(ch, enemies, cfg) {
+    // Always check if any enemy has a clear shot first (prevents stalling on blocked targets!)
+    const clearEnemies = enemies.filter((e) => !isLineBlockedByObstacle(ch.x, ch.y, e.x, e.y));
+    const pool = clearEnemies.length > 0 ? clearEnemies : enemies;
+
     if (cfg.stage < 8) {
-      return enemies[Math.floor(Math.random() * enemies.length)];
+      return pool[Math.floor(Math.random() * pool.length)];
     }
-    let best = enemies[0];
+    let best = pool[0];
     let bestScore = -Infinity;
-    enemies.forEach((e) => {
+    pool.forEach((e) => {
       const d = Math.hypot(e.x - ch.x, e.y - ch.y);
       let score = -d;
       if (e.isPacking) score += 110;
-      if (!isLineBlockedByObstacle(ch.x, ch.y, e.x, e.y)) score += 140;
-      // In Single mode, enemy AIs slightly prefer engaging allied AIs first when close,
-      // while still threatening the player so the player stays engaged!
+      if (!isLineBlockedByObstacle(ch.x, ch.y, e.x, e.y)) score += 160;
       if (mode === 'SINGLE' && ch.team === 'B' && e.role === 'AI') {
         score += 38;
       }
@@ -1153,24 +1351,40 @@ window.SnowEngine = (() => {
     dx /= dist;
     dy /= dist;
 
-    // Gentle obstacle avoidance steering so AIs curve naturally around cover
+    // Tangential obstacle sliding avoidance (glides AROUND obstacles instead of freezing in equilibrium!)
     const activeObs = getActiveObstacles();
     activeObs.forEach((o) => {
-      const odx = ch.x - o.x;
-      const ody = ch.y - o.y;
+      const halfW = o.w * 0.48;
+      const halfH = o.h * 0.44;
+      const closestX = Math.max(o.x - halfW, Math.min(ch.x, o.x + halfW));
+      const closestY = Math.max(o.y - halfH, Math.min(ch.y, o.y + halfH));
+      const odx = ch.x - closestX;
+      const ody = ch.y - closestY;
       const od = Math.hypot(odx, ody);
-      const avoidR = Math.max(o.w, o.h) * 0.55 + CHAR_RADIUS + 18;
-      if (od > 1 && od < avoidR) {
-        const weight = ((avoidR - od) / avoidR) * 1.1;
-        dx += (odx / od) * weight;
-        dy += (ody / od) * weight;
+      const padR = CHAR_RADIUS + 12;
+
+      if (od > 0.1 && od < padR) {
+        const nx = odx / od;
+        const ny = ody / od;
+        // Only slide if actually moving toward the obstacle
+        const intoObs = -(dx * nx + dy * ny);
+        if (intoObs > 0) {
+          const strength = ((padR - od) / padR);
+          // Push out gently + add strong perpendicular tangent slide toward goal side!
+          const tx1 = -ny;
+          const ty1 = nx;
+          const dot1 = tx1 * dx + ty1 * dy;
+          const sign = dot1 >= 0 ? 1 : -1;
+          dx += nx * strength * 0.75 + (tx1 * sign) * strength * 1.45;
+          dy += ny * strength * 0.75 + (ty1 * sign) * strength * 1.45;
+        }
       }
     });
 
     const nLen = Math.hypot(dx, dy) || 1;
-    const arrivalScale = Math.min(1, dist / 26);
-    const spd = speed * Math.max(0.35, arrivalScale);
-    moveCharacterSmooth(ch, (dx / nLen) * spd, (dy / nLen) * spd, speed, dt, 8.2);
+    const arrivalScale = Math.min(1, dist / 24);
+    const spd = speed * Math.max(0.42, arrivalScale);
+    moveCharacterSmooth(ch, (dx / nLen) * spd, (dy / nLen) * spd, speed, dt, 8.6);
   }
 
   // ==================== SMOOTH MOVEMENT & COLLISION PHYSICS ====================

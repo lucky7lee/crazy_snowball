@@ -32,27 +32,37 @@
           <div class="hero-stage-showcase">
             <canvas id="hero-preview-canvas" width="220" height="104" aria-label="캐릭터 미리보기"></canvas>
           </div>
-          <h1 class="brand-title">크레이지 <span class="title-accent">스노우볼</span></h1>
-          <p class="brand-subtitle">3:3 실시간 눈싸움 서바이벌 · 30단계 &amp; 온라인 대전</p>
+          <h1 class="brand-title"><span class="title-main">크레이지</span> <span class="title-accent">스노우볼</span></h1>
+          <p class="brand-subtitle">실시간 눈싸움 서바이벌 · 120단계 챌린지 &amp; 온라인 대전</p>
         </header>
 
-        <!-- ID + Rank Badge + Gender Selection -->
+        <!-- ID + Rank Badge + Stage Selector + Gender Selection -->
         <div class="profile-panel">
           <div class="field-group">
-            <label for="input-player-id" class="field-label">아이디 (닉네임)</label>
+            <label for="input-player-id" class="field-label">아이디 &amp; 도전 단계 선택</label>
             <div class="id-row">
               <div id="main-rank-badge" class="rank-badge-slot" title="이병"></div>
               <input
                 type="text"
                 id="input-player-id"
                 class="glass-input"
-                placeholder="아이디를 입력하세요 (최대 10자)"
+                placeholder="아이디 입력 (최대 10자)"
                 maxlength="10"
                 autocomplete="off"
               />
+              <button
+                type="button"
+                id="btn-stage-select"
+                class="stage-select-btn"
+                title="달성한 최고 단계 이하에서 도전 단계 선택"
+              >
+                <span class="ss-ico">🎯</span>
+                <span id="btn-stage-select-text">1단계</span>
+                <span class="ss-arrow">▾</span>
+              </button>
             </div>
             <div class="rank-meta-row">
-              <span id="main-rank-name" class="rank-name-chip">이병 · 1단계</span>
+              <span id="main-rank-name" class="rank-name-chip">이병 · 최고 1단계</span>
               <span id="main-record-text" class="record-text">0승 0패 0무</span>
             </div>
           </div>
@@ -84,7 +94,7 @@
             <span class="menu-icon">☃️</span>
             <span class="menu-copy">
               <strong>싱글게임</strong>
-              <small id="single-start-desc">최고 기록 1단계부터 시작 (총 30단계)</small>
+              <small id="single-start-desc">1단계 (아기 병아리 · 3인전) 시작 · 총 120단계</small>
             </span>
             <span class="menu-arrow">▶</span>
           </button>
@@ -102,7 +112,7 @@
             <span class="menu-icon">📖</span>
             <span class="menu-copy">
               <strong>게임설명</strong>
-              <small>조작법 · 장애물 · 30단계 &amp; 멀티 규칙 안내</small>
+              <small>조작법 · 2분 결전 · 120단계 &amp; 멀티 규칙</small>
             </span>
             <span class="menu-arrow">▶</span>
           </button>
@@ -163,7 +173,7 @@
             <div class="hud-stage-pill" id="hud-stage-title">싱글 1단계 · 아기 병아리</div>
             <div class="hud-timer-pill" id="hud-timer-pill">
               <span class="timer-ico">⏱</span>
-              <span id="hud-timer-text">03:00</span>
+              <span id="hud-timer-text">02:00</span>
             </div>
           </div>
 
@@ -209,9 +219,54 @@
       </div>
     </section>
 
+    <!-- ==================== 4. GRAND 120-STAGE CHAMPION CELEBRATION SCREEN ==================== -->
+    <section id="screen-champion" class="screen champion-screen">
+      <canvas id="celebration-canvas" class="celebration-canvas" aria-hidden="true"></canvas>
+      <div class="champion-card glass-card">
+        <div class="champion-crown-burst">👑🏆👑</div>
+        <div class="champion-ribbon">✨ ALL 120 STAGES GRAND CHAMPION ✨</div>
+        <div id="champion-emblem" class="champion-emblem-slot"></div>
+        <h1 class="champion-title">싱글 게임 최종 우승!</h1>
+        <p class="champion-desc" id="champion-desc">
+          <strong id="champion-player-name">-</strong>님, 120단계의 모든 적들을 물리치고 전설의 눈싸움 챔피언에 등극하셨습니다!
+        </p>
+        <div class="champion-sub-note" id="champion-celebrate-note">🎆 화려한 우승 축하가 진행 중입니다... 🎆</div>
+        <div id="champion-actions" class="champion-actions hidden">
+          <button id="btn-champion-home" class="btn-primary-snow champion-home-btn">🏠 메인메뉴로 돌아가기</button>
+        </div>
+      </div>
+    </section>
+
   </div>
 
   <!-- ==================== MODALS ==================== -->
+
+  <!-- Stage Selector Modal (Only unlocked stages <= highestStage selectable!) -->
+  <div id="modal-stage-select" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card glass-card stage-select-modal-card">
+      <div class="guide-header">
+        <h2>🎯 도전 단계 선택</h2>
+        <button id="btn-close-stage-select" class="icon-circle-btn sm" aria-label="닫기">✕</button>
+      </div>
+      <p class="stage-modal-hint" id="stage-modal-hint">
+        달성한 최고 단계(<strong>1단계</strong>) 이하에서만 선택할 수 있습니다.
+      </p>
+
+      <div class="stage-tier-tabs" id="stage-tier-tabs" role="tablist">
+        <button type="button" class="tier-tab active" data-tier="1">1~30<small>적 3명</small></button>
+        <button type="button" class="tier-tab" data-tier="2">31~60<small>적 5명</small></button>
+        <button type="button" class="tier-tab" data-tier="3">61~90<small>적 7명</small></button>
+        <button type="button" class="tier-tab" data-tier="4">91~120<small>적 9명</small></button>
+      </div>
+
+      <div id="stage-grid" class="stage-grid"></div>
+
+      <div class="modal-btn-row">
+        <button type="button" id="btn-jump-highest" class="btn-primary-snow">최고 단계 선택</button>
+        <button type="button" id="btn-cancel-stage-select" class="btn-soft">닫기</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Create Room Modal -->
   <div id="modal-create-room" class="modal-overlay hidden" role="dialog" aria-modal="true">
@@ -299,8 +354,8 @@
 
       <div class="guide-scroll">
         <div class="guide-section">
-          <h3>🎯 게임 목표 (3:3 눈싸움 서바이벌)</h3>
-          <p>우리 편 <strong>3명 (나 + 아군 AI 2명)</strong>과 상대 편 <strong>3명</strong>이 눈밭에서 대결합니다. 제한시간 <strong>3분</strong> 안에 상대편 캐릭터를 모두 눈덩이로 맞혀 쓰러뜨리면 승리! 3분이 지나면 <strong>남은 캐릭터 수</strong>가 많은 팀이 승리합니다.</p>
+          <h3>🎯 게임 목표 (2분 제한시간 눈싸움 서바이벌)</h3>
+          <p>우리 편 <strong>3명 (나 + 아군 AI 2명)</strong>과 상대 편이 눈밭에서 대결합니다. 제한시간 <strong>2분</strong> 안에 상대편 캐릭터를 모두 눈덩이로 맞혀 쓰러뜨리면 승리! 2분이 지나면 <strong>남은 캐릭터 수</strong>가 많은 팀이 승리합니다.</p>
         </div>
 
         <div class="guide-section">
@@ -314,12 +369,18 @@
 
         <div class="guide-section">
           <h3>⛄ 장애물 &amp; 최후의 30초 결전</h3>
-          <p>매 게임마다 양쪽 진영에 <b>눈벽, 눈사람, 이글루, 소나무</b> 등 1~2개의 장애물이 랜덤 생성됩니다. 눈덩이가 장애물에 맞으면 눈덩이만 부서져 뒤의 캐릭터를 지켜줍니다. 단, <b>2분 30초가 지나 남은 시간이 30초가 되면 모든 장애물이 사라져</b> 숨을 곳 없는 짜릿한 최후의 결전이 펼쳐집니다!</p>
+          <p>매 게임마다 양쪽 진영에 <b>눈벽, 눈사람, 이글루, 소나무</b> 등 1~2개의 장애물이 랜덤 생성됩니다. 눈덩이가 장애물에 맞으면 눈덩이만 부서져 뒤의 캐릭터를 지켜줍니다. 단, <b>1분 30초가 지나 남은 시간이 30초가 되면 모든 장애물이 사라져</b> 숨을 곳 없는 짜릿한 최후의 30초 결전이 펼쳐집니다!</p>
         </div>
 
         <div class="guide-section">
-          <h3>🏆 싱글게임 (총 30단계 &amp; 계급 아이콘)</h3>
-          <p>1단계부터 30단계까지 매 단계 귀여운 새 캐릭터가 등장하고 AI 실력이 점점 강해집니다. (20단계부터 고난이도, 30단계 최강 난이도!) 상대 AI 3명이 아군 AI 2명보다 1~2단계 더 강하게 설정되어 플레이어의 활약이 승부를 가릅니다. 최고 단계와 계급 아이콘(이병 → 별 5개 → 황제 왕관)이 기기에 저장되어 언제든 최고 단계부터 이어서 도전할 수 있습니다.</p>
+          <h3>🏆 싱글게임 (총 120단계 &amp; 4티어 계급 아이콘)</h3>
+          <p>
+            • <b>1~30단계 (아이스 티어):</b> 적 3명 vs 아군 3명<br />
+            • <b>31~60단계 (골드 티어):</b> 적 5명 vs 아군 3명<br />
+            • <b>61~90단계 (로얄 티어):</b> 적 7명 vs 아군 3명<br />
+            • <b>91~120단계 (레전드 티어):</b> 적 9명 vs 아군 3명<br />
+            각 티어마다 1~30단계와 동일한 난이도·캐릭터가 순환되며, 티어가 오를수록 <b>계급 아이콘 색깔과 광채가 점점 화려해집니다!</b> 메인 화면 아이디 옆 단계 선택 버튼으로 달성한 이전 단계도 다시 도전할 수 있으며, 최종 <b>120단계 우승</b> 시 화려한 우승 축하가 펼쳐집니다.
+          </p>
         </div>
 
         <div class="guide-section">

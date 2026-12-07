@@ -11,8 +11,8 @@ window.SnowEngine = (() => {
   const W = 540;
   const H = 820;
   const MID_Y = H / 2; // 410
-  const MATCH_DURATION = 180; // 3 minutes
-  const FINAL_SHOWDOWN_SEC = 30; // At 2:30 elapsed (30s left), all obstacles vanish!
+  const MATCH_DURATION = 120; // 2 minutes per game
+  const FINAL_SHOWDOWN_SEC = 30; // At 1:30 elapsed (30s left), all obstacles vanish!
   const CHAR_RADIUS = 22; // Matched to ~1.2x scaled characters
   const SNOWBALL_RADIUS = 9;
   const PLAYER_SPEED = 240;
@@ -97,9 +97,22 @@ window.SnowEngine = (() => {
     movedFar: false
   };
 
-  // ==================== AI DIFFICULTY CURVE (Stages 1 ~ 30) ====================
+  // ==================== AI DIFFICULTY CURVE (Mapped 1~30 across 1~120) ====================
+  function toBaseStage(stage) {
+    const s = Math.max(1, Math.min(120, Number(stage) || 1));
+    return ((s - 1) % 30) + 1;
+  }
+
+  function getEnemyCountForStage(stage) {
+    const s = Math.max(1, Math.min(120, Number(stage) || 1));
+    if (s <= 30) return 3;
+    if (s <= 60) return 5;
+    if (s <= 90) return 7;
+    return 9;
+  }
+
   function getAiConfig(stage) {
-    const s = Math.max(1, Math.min(30, Number(stage) || 1));
+    const s = toBaseStage(stage);
     const t = (s - 1) / 29;
     const curve = Math.pow(t, 0.82);
     const eliteBoost = s >= 20 ? 0.18 + Math.pow((s - 20) / 10, 1.15) * 0.82 : 0;
@@ -121,15 +134,13 @@ window.SnowEngine = (() => {
   }
 
   /**
-   * Single-mode Allied AI config: intentionally 1.5~2 stages below Enemy AI
-   * so allied AIs provide fun team support while Enemy AIs pressure them first,
-   * putting the human player center-stage for exciting clutch plays!
+   * Single-mode Allied AI config: intentionally 1.5~2 base stages below Enemy AI
+   * (consistent across 1~30, 31~60, 61~90, 91~120!)
    */
   function getSingleAllyAiConfig(stage) {
-    const s = Math.max(1, Math.min(30, Number(stage) || 1));
+    const s = toBaseStage(stage);
     const lowerStage = Math.max(1, s - 2);
     const base = getAiConfig(lowerStage);
-    // For early stages (1~2) where lowerStage clamps at 1, still give Enemy a 1~2 tier edge
     const earlySoften = s <= 2 ? 0.84 : 0.94;
     return {
       ...base,
@@ -310,14 +321,35 @@ window.SnowEngine = (() => {
 
     obstacles = options.obstacles ? options.obstacles.map((o) => ({ ...o })) : generateRandomObstacles();
 
+    // Team A (User's side: always 3 -> Player 1 + Allied AI 2)
     chars = [
       createChar('A0', 'A', 'PLAYER', W * 0.5, H - 92, hostGender),
       createChar('A1', 'A', 'AI',     W * 0.22, H - 122),
-      createChar('A2', 'A', 'AI',     W * 0.78, H - 122),
-      createChar('B0', 'B', mode === 'SINGLE' ? 'AI' : 'PLAYER', W * 0.5, 92, mode === 'SINGLE' ? null : guestGender),
-      createChar('B1', 'B', 'AI',     W * 0.22, 122),
-      createChar('B2', 'B', 'AI',     W * 0.78, 122)
+      createChar('A2', 'A', 'AI',     W * 0.78, H - 122)
     ];
+
+    // Team B (Enemy side: Single -> 3, 5, 7, or 9 enemies by stage tier; Multi -> 1 Guest + 2 AI)
+    if (mode === 'SINGLE') {
+      const enemyCount = getEnemyCountForStage(stageNum);
+      const backRowCount = Math.ceil(enemyCount / 2);
+      const frontRowCount = enemyCount - backRowCount;
+
+      let idxB = 0;
+      for (let i = 0; i < backRowCount; i++) {
+        const fx = (i + 1) / (backRowCount + 1);
+        chars.push(createChar(`B${idxB++}`, 'B', 'AI', W * (0.08 + fx * 0.84), 68));
+      }
+      for (let i = 0; i < frontRowCount; i++) {
+        const fx = (i + 1) / (frontRowCount + 1);
+        chars.push(createChar(`B${idxB++}`, 'B', 'AI', W * (0.10 + fx * 0.80), 146));
+      }
+    } else {
+      chars.push(
+        createChar('B0', 'B', 'PLAYER', W * 0.5, 92, guestGender),
+        createChar('B1', 'B', 'AI',     W * 0.22, 122),
+        createChar('B2', 'B', 'AI',     W * 0.78, 122)
+      );
+    }
 
     chars.forEach(resolveCharObstacles);
 
@@ -826,10 +858,10 @@ window.SnowEngine = (() => {
     updateBannerState(chars[0]);
     updateSnowballs(dt);
 
-    // Match End Check
+    // Match End Check (supports 3v3, 3v5, 3v7, 3v9!)
     if (!matchEnded) {
-      const aliveA = chars.slice(0, 3).filter((c) => c.alive).length;
-      const aliveB = chars.slice(3, 6).filter((c) => c.alive).length;
+      const aliveA = chars.filter((c) => c.team === 'A' && c.alive).length;
+      const aliveB = chars.filter((c) => c.team === 'B' && c.alive).length;
 
       if (aliveB === 0 && aliveA === 0) {
         triggerEnd('draw', 'ko');
@@ -864,8 +896,8 @@ window.SnowEngine = (() => {
     pendingOutcome = {
       winnerTeam,
       reason,
-      aliveA: chars.slice(0, 3).filter((c) => c.alive).length,
-      aliveB: chars.slice(3, 6).filter((c) => c.alive).length
+      aliveA: chars.filter((c) => c.team === 'A' && c.alive).length,
+      aliveB: chars.filter((c) => c.team === 'B' && c.alive).length
     };
     endDelayTimer = 0.95;
     emitHud();
@@ -1168,13 +1200,14 @@ window.SnowEngine = (() => {
 
     resolveCharObstacles(ch);
 
-    // Smooth soft separation between living teammates
+    // Smooth soft separation between living teammates (slightly tighter for 7~9 enemy squads)
+    const teamCount = chars.filter((c) => c.team === ch.team && c.alive).length;
+    const minSep = teamCount >= 7 ? CHAR_RADIUS * 1.72 : CHAR_RADIUS * 2.1;
     chars.forEach((other) => {
       if (other === ch || !other.alive || other.team !== ch.team) return;
       const dx = ch.x - other.x;
       const dy = ch.y - other.y;
       const d = Math.hypot(dx, dy);
-      const minSep = CHAR_RADIUS * 2.15;
       if (d > 0.1 && d < minSep) {
         const push = (minSep - d) * Math.min(0.45, dt * 10);
         ch.x += (dx / d) * push;
@@ -1359,14 +1392,20 @@ window.SnowEngine = (() => {
   // ==================== HUD UPDATE ====================
   function emitHud() {
     if (!callbacks.onHudUpdate) return;
-    const aliveA = chars.slice(0, 3).filter((c) => c.alive).length;
-    const aliveB = chars.slice(3, 6).filter((c) => c.alive).length;
+    const teamA = chars.filter((c) => c.team === 'A');
+    const teamB = chars.filter((c) => c.team === 'B');
+    const aliveA = teamA.filter((c) => c.alive).length;
+    const aliveB = teamB.filter((c) => c.alive).length;
     const myAlive = isGuestView() ? aliveB : aliveA;
+    const myTotal = isGuestView() ? teamB.length : teamA.length;
     const enemyAlive = isGuestView() ? aliveA : aliveB;
+    const enemyTotal = isGuestView() ? teamA.length : teamB.length;
     callbacks.onHudUpdate({
       timeLeft: Math.ceil(timeLeft),
       myAlive,
-      enemyAlive
+      myTotal,
+      enemyAlive,
+      enemyTotal
     });
   }
 
@@ -1592,6 +1631,8 @@ window.SnowEngine = (() => {
     H,
     MATCH_DURATION,
     FINAL_SHOWDOWN_SEC,
+    toBaseStage,
+    getEnemyCountForStage,
     getAiConfig,
     getSingleAllyAiConfig,
     init,

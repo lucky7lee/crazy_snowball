@@ -36,7 +36,7 @@ window.SnowMulti = (() => {
   let oppInfo = {
     nick: '',
     highestStage: 1,
-    cleared30: false,
+    cleared120: false,
     gender: 'female'
   };
 
@@ -257,7 +257,7 @@ window.SnowMulti = (() => {
     isHost = true;
     roomId = 'rm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
     phase = 'WAITING';
-    oppInfo = { nick: '', highestStage: 1, cleared30: false, gender: 'female' };
+    oppInfo = { nick: '', highestStage: 1, cleared120: false, gender: 'female' };
 
     subscribeRoom(roomId);
     ui.openWaitingRoom({
@@ -266,7 +266,7 @@ window.SnowMulti = (() => {
       host: {
         nick: profile.nickname,
         highestStage: profile.highestStage,
-        cleared30: profile.cleared30,
+        cleared120: profile.cleared120,
         gender: profile.gender
       },
       guest: null,
@@ -283,7 +283,7 @@ window.SnowMulti = (() => {
         title,
         hostNick: profile.nickname,
         hostStage: profile.highestStage,
-        hostCleared30: profile.cleared30,
+        hostCleared120: profile.cleared120,
         hostGender: profile.gender
       }, TOPIC_LOBBY);
     };
@@ -301,7 +301,7 @@ window.SnowMulti = (() => {
     oppInfo = {
       nick: room.hostNick,
       highestStage: room.hostStage || 1,
-      cleared30: Boolean(room.hostCleared30),
+      cleared120: Boolean(room.hostCleared120),
       gender: room.hostGender || 'male'
     };
 
@@ -312,13 +312,13 @@ window.SnowMulti = (() => {
       host: {
         nick: room.hostNick,
         highestStage: room.hostStage || 1,
-        cleared30: Boolean(room.hostCleared30),
+        cleared120: Boolean(room.hostCleared120),
         gender: room.hostGender || 'male'
       },
       guest: {
         nick: profile.nickname,
         highestStage: profile.highestStage,
-        cleared30: profile.cleared30,
+        cleared120: profile.cleared120,
         gender: profile.gender
       },
       statusMsg: '입장 완료! 방장이 게임을 시작하기를 기다리고 있습니다...',
@@ -333,7 +333,7 @@ window.SnowMulti = (() => {
           type: 'GUEST_JOINED',
           guestNick: profile.nickname,
           guestStage: profile.highestStage,
-          guestCleared30: profile.cleared30,
+          guestCleared120: profile.cleared120,
           guestGender: profile.gender
         });
       }
@@ -408,7 +408,7 @@ window.SnowMulti = (() => {
       type: 'GAME_START',
       hostNick: profile.nickname,
       hostStage: profile.highestStage,
-      hostCleared30: profile.cleared30,
+      hostCleared120: profile.cleared120,
       hostGender: profile.gender,
       aiStage,
       obstacles
@@ -428,7 +428,7 @@ window.SnowMulti = (() => {
     oppInfo = {
       nick: data.hostNick || oppInfo.nick,
       highestStage: data.hostStage || 1,
-      cleared30: Boolean(data.hostCleared30),
+      cleared120: Boolean(data.hostCleared120),
       gender: data.hostGender || 'male'
     };
 
@@ -551,7 +551,7 @@ window.SnowMulti = (() => {
     const myAlive = isHost ? outcome.aliveA : outcome.aliveB;
     const oppAlive = isHost ? outcome.aliveB : outcome.aliveA;
     const reasonDesc = outcome.reason === 'time'
-      ? `3분 제한시간 종료! 남은 인원 (아군 ${myAlive}명 vs 상대 ${oppAlive}명)`
+      ? `2분 제한시간 종료! 남은 인원 (아군 ${myAlive}명 vs 상대 ${oppAlive}명)`
       : myResult === 'win'
       ? `${oppInfo.nick}님 팀의 모든 캐릭터를 눈덩이로 쓰러뜨렸습니다!`
       : myResult === 'lose'
@@ -730,7 +730,7 @@ window.SnowMulti = (() => {
           oppInfo = {
             nick: data.guestNick || '참가자',
             highestStage: data.guestStage || 1,
-            cleared30: Boolean(data.guestCleared30),
+            cleared120: Boolean(data.guestCleared120),
             gender: data.guestGender || 'female'
           };
           window.SnowAudio.roomJoin();
@@ -753,7 +753,7 @@ window.SnowMulti = (() => {
             handlePeerLeftPostMatch();
           } else if (phase === 'WAITING') {
             stopHostAutoStartCountdown();
-            oppInfo = { nick: '', highestStage: 1, cleared30: false, gender: 'female' };
+            oppInfo = { nick: '', highestStage: 1, cleared120: false, gender: 'female' };
             ui.toast('참가자가 방을 나갔습니다. 새 상대를 기다립니다.', 'warn');
             ui.resetWaitingGuestSlot();
           }

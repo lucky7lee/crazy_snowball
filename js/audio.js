@@ -126,6 +126,14 @@ window.SnowAudio = (() => {
         playTone(n, 0.24, 'triangle', 0.15, null, idx * 0.1);
       });
     },
+    grandChampion() {
+      const seq = [
+        [523.25, 0.00, 0.18], [659.25, 0.10, 0.18], [783.99, 0.20, 0.18],
+        [1046.5, 0.32, 0.34], [783.99, 0.56, 0.16], [1046.5, 0.72, 0.22],
+        [1318.5, 0.90, 0.55], [1046.5, 0.90, 0.55], [783.99, 0.90, 0.55]
+      ];
+      seq.forEach(([f, d, dur]) => playTone(f, dur, 'triangle', 0.14, null, d));
+    },
     lose() {
       const notes = [440, 392, 349.23, 293.66];
       notes.forEach((n, idx) => {

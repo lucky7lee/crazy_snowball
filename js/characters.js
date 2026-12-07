@@ -82,7 +82,8 @@ window.SnowChars = (() => {
   const INK = '#243a59';
 
   function getStageChar(stageNum) {
-    const idx = Math.max(0, Math.min(STAGE_CHARACTERS.length - 1, (Number(stageNum) || 1) - 1));
+    const s = Math.max(1, Number(stageNum) || 1);
+    const idx = (s - 1) % STAGE_CHARACTERS.length;
     return STAGE_CHARACTERS[idx];
   }
 

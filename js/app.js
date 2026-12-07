@@ -168,10 +168,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (screenMain.classList.contains('active')) {
         ctx.clearRect(0, 0, heroPreviewCanvas.width, heroPreviewCanvas.height);
 
-        // Snow mound ground
+        // Snow mound ground (fitted cleanly to 220x104 compact showcase)
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.ellipse(110, 118, 98, 22, 0, 0, Math.PI * 2);
+        ctx.ellipse(110, 94, 96, 18, 0, 0, Math.PI * 2);
         ctx.fill();
 
         const t = ts * 0.003;
@@ -179,37 +179,41 @@ document.addEventListener('DOMContentLoaded', () => {
         const stageAi = window.SnowChars.getStageChar(profile.highestStage);
 
         // Cute mini snowman in middle-back
-        window.SnowChars.drawObstacle(ctx, { x: 110, y: 78, w: 46, h: 46, type: 'snowman' });
+        ctx.save();
+        ctx.translate(110, 62);
+        ctx.scale(0.84, 0.84);
+        window.SnowChars.drawObstacle(ctx, { x: 0, y: 0, w: 44, h: 44, type: 'snowman' });
+        ctx.restore();
 
         // Left: Selected Protagonist (Male or Female)
-        window.SnowChars.drawCharacter(ctx, 56, 86, {
+        window.SnowChars.drawCharacter(ctx, 56, 67, {
           spec: protag,
-          scale: 1.22,
+          scale: 1.04,
           walkPhase: t * 2,
-          isMoving: false,
+          speedRatio: 0,
           hasSnowball: true,
           showMeTag: false
         });
 
         // Right: Current Highest Stage AI Character
-        window.SnowChars.drawCharacter(ctx, 164, 86, {
+        window.SnowChars.drawCharacter(ctx, 164, 67, {
           spec: stageAi,
-          scale: 1.15,
+          scale: 0.98,
           walkPhase: t * 2 + 1.5,
-          isMoving: false,
+          speedRatio: 0,
           hasSnowball: true,
           showMeTag: false
         });
 
-        // Floating sparkle snowballs
+        // Floating sparkle snowball arc
         const arcX = 76 + ((t * 28) % 68);
         const arcProg = (arcX - 76) / 68;
-        const arcY = 66 - Math.sin(arcProg * Math.PI) * 26;
+        const arcY = 48 - Math.sin(arcProg * Math.PI) * 20;
         ctx.fillStyle = '#ffffff';
         ctx.strokeStyle = '#6db8ff';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(arcX, arcY, 5.2, 0, Math.PI * 2);
+        ctx.arc(arcX, arcY, 4.6, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }

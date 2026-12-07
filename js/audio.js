@@ -102,6 +102,11 @@ window.SnowAudio = (() => {
       playNoise(0.13, 800, 0.13);
       playTone(190, 0.1, 'triangle', 0.12, 90);
     },
+    obstaclesClear() {
+      playNoise(0.28, 1100, 0.16);
+      playTone(320, 0.18, 'triangle', 0.14, 620);
+      playTone(540, 0.25, 'sine', 0.13, 880, 0.08);
+    },
     hitChar() {
       playNoise(0.18, 1200, 0.16);
       playTone(420, 0.14, 'sawtooth', 0.11, 130);

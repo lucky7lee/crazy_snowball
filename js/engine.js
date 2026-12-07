@@ -1,22 +1,23 @@
 /**
- * Crazy Snowball — 3:3 Real-Time Snowball Arena Engine
- * Supports:
- * - Single Mode: 3 Enemy AI vs 2 Allied AI + 1 Player (all 5 AIs share identical AI difficulty!)
- * - Multi Mode: Host-Authoritative 3:3 (Host 1+2AI vs Guest 1+2AI) with vertical mirroring for Guest
- * - Random 1~2 cover obstacles per side that shatter snowballs & protect characters
- * - 3-minute timer & alive-count tiebreaker
- * - Full PC (Keyboard Arrows/WASD + Right-Click Hold + Left-Click Move/Throw) & Touch support
+ * Crazy Snowball — 3:3 Real-Time Snowball Arena Engine (Upgraded Edition)
+ * Features:
+ * - ~1.2x larger characters with smooth acceleration/inertia, organic lean & stride animations
+ * - High-visibility protagonist (1.32x scale + golden spotlight + ★나 badge)
+ * - Single Mode balanced for Heroic Immersion: Enemy 3 AIs are 1~2 stages stronger than Allied 2 AIs
+ * - Multi Mode fair & equal: Host 1+2AI vs Guest 1+2AI (all 4 AIs equal difficulty)
+ * - Final 30 Seconds Showdown (at 2:30 elapsed): all cover obstacles dramatically shatter & vanish!
  */
 window.SnowEngine = (() => {
   const W = 540;
   const H = 820;
   const MID_Y = H / 2; // 410
   const MATCH_DURATION = 180; // 3 minutes
-  const CHAR_RADIUS = 19;
-  const SNOWBALL_RADIUS = 8.5;
-  const PLAYER_SPEED = 225;
-  const PLAYER_PACK_TIME = 0.54; // seconds to pack a snowball
-  const PLAYER_THROW_SPEED = 560;
+  const FINAL_SHOWDOWN_SEC = 30; // At 2:30 elapsed (30s left), all obstacles vanish!
+  const CHAR_RADIUS = 22; // Matched to ~1.2x scaled characters
+  const SNOWBALL_RADIUS = 9;
+  const PLAYER_SPEED = 240;
+  const PLAYER_PACK_TIME = 0.50;
+  const PLAYER_THROW_SPEED = 580;
 
   let canvas = null;
   let ctx = null;
@@ -27,12 +28,18 @@ window.SnowEngine = (() => {
   let running = false;
   let matchEnded = false;
   let endDelayTimer = 0;
-  let pendingOutcome = null; // { winnerTeam: 'A'|'B'|'draw', reason: 'ko'|'time' }
+  let pendingOutcome = null;
   let mode = 'SINGLE'; // 'SINGLE' | 'MULTI_HOST' | 'MULTI_GUEST'
   let stageNum = 1;
-  let aiConfig = null;
+  let enemyAiConfig = null;
+  let allyAiConfig = null;
   let timeLeft = MATCH_DURATION;
-  let startCountdown = 0; // brief 1.6s "READY -> START!" intro
+  let startCountdown = 0;
+
+  // Final 30s obstacle vanish state
+  let obstaclesCleared = false;
+  let obstacleFadeAlpha = 1;
+  let showdownBannerTimer = 0;
 
   let callbacks = {
     onHudUpdate: null,
@@ -42,14 +49,14 @@ window.SnowEngine = (() => {
     onHostSync: null
   };
 
-  // Entities (always stored in canonical Host world space: Team A = bottom, Team B = top)
-  let chars = []; // 6 characters: indices 0..2 Team A, 3..5 Team B
+  // Entities (canonical Host coordinates: Team A = bottom, Team B = top)
+  let chars = [];
   let obstacles = [];
   let snowballs = [];
   let particles = [];
   let footprints = [];
   let snowFlakes = [];
-  let moveIndicator = null; // { x, y, life }
+  let moveIndicator = null;
   let nextSnowballId = 1;
   let lastSyncSentAt = 0;
   let lastGuestInputAt = 0;
@@ -59,15 +66,15 @@ window.SnowEngine = (() => {
   let guestGender = 'female';
   let stageCharSpec = null;
 
-  // Local player input state (in canonical world coords)
+  // Local player input state
   const keys = { up: false, down: false, left: false, right: false, space: false };
   const localInput = {
-    moveTarget: null, // { x, y }
+    moveTarget: null,
     packing: false,
-    throwTarget: null // one-shot { x, y }
+    throwTarget: null
   };
 
-  // Remote Guest input state (used on MULTI_HOST)
+  // Remote Guest input state (MULTI_HOST)
   const guestInput = {
     dx: 0,
     dy: 0,
@@ -91,27 +98,47 @@ window.SnowEngine = (() => {
   };
 
   // ==================== AI DIFFICULTY CURVE (Stages 1 ~ 30) ====================
-  // All 5 AIs in single mode (and all 4 AIs in multi mode) use the EXACT same parameters!
   function getAiConfig(stage) {
     const s = Math.max(1, Math.min(30, Number(stage) || 1));
-    const t = (s - 1) / 29; // 0.0 -> 1.0
-    // Smooth curve with strong climb into Stage 20+ (challenging) and Stage 30 (supreme!)
+    const t = (s - 1) / 29;
     const curve = Math.pow(t, 0.82);
     const eliteBoost = s >= 20 ? 0.18 + Math.pow((s - 20) / 10, 1.15) * 0.82 : 0;
 
     return {
       stage: s,
-      moveSpeed: 112 + curve * 96 + eliteBoost * 42,                  // S1:112, S20:201, S30:250
-      packTime: Math.max(0.34, 1.18 - curve * 0.58 - eliteBoost * 0.26), // S1:1.18, S20:0.57, S30:0.34
-      throwSpeed: 365 + curve * 170 + eliteBoost * 105,               // S1:365, S20:540, S30:640
-      aimSpread: Math.max(0.012, 0.30 - curve * 0.21 - eliteBoost * 0.078), // S1:0.30, S20:0.075, S30:0.012
-      leadFactor: Math.min(1.0, 0.05 + curve * 0.68 + eliteBoost * 0.27),   // S1:0.05, S20:0.75, S30:1.00
-      dodgeSkill: Math.min(0.98, 0.14 + curve * 0.56 + eliteBoost * 0.28),  // S1:0.14, S20:0.73, S30:0.98
-      dodgeDetectDist: 145 + curve * 125 + eliteBoost * 80,           // S1:145, S20:275, S30:350
-      coverSkill: Math.min(0.96, 0.12 + curve * 0.58 + eliteBoost * 0.26),  // S1:0.12, S20:0.72, S30:0.96
+      moveSpeed: 112 + curve * 96 + eliteBoost * 42,                  // S1:112, S20:187, S30:250
+      packTime: Math.max(0.34, 1.18 - curve * 0.58 - eliteBoost * 0.26),
+      throwSpeed: 365 + curve * 170 + eliteBoost * 105,
+      aimSpread: Math.max(0.012, 0.30 - curve * 0.21 - eliteBoost * 0.078),
+      leadFactor: Math.min(1.0, 0.05 + curve * 0.68 + eliteBoost * 0.27),
+      dodgeSkill: Math.min(0.98, 0.14 + curve * 0.56 + eliteBoost * 0.28),
+      dodgeDetectDist: 145 + curve * 125 + eliteBoost * 80,
+      coverSkill: Math.min(0.96, 0.12 + curve * 0.58 + eliteBoost * 0.26),
       thinkInterval: Math.max(0.10, 0.56 - curve * 0.34 - eliteBoost * 0.12),
       postThrowCooldown: Math.max(0.16, 1.35 - curve * 0.88 - eliteBoost * 0.31),
       losCheck: s >= 8
+    };
+  }
+
+  /**
+   * Single-mode Allied AI config: intentionally 1.5~2 stages below Enemy AI
+   * so allied AIs provide fun team support while Enemy AIs pressure them first,
+   * putting the human player center-stage for exciting clutch plays!
+   */
+  function getSingleAllyAiConfig(stage) {
+    const s = Math.max(1, Math.min(30, Number(stage) || 1));
+    const lowerStage = Math.max(1, s - 2);
+    const base = getAiConfig(lowerStage);
+    // For early stages (1~2) where lowerStage clamps at 1, still give Enemy a 1~2 tier edge
+    const earlySoften = s <= 2 ? 0.84 : 0.94;
+    return {
+      ...base,
+      moveSpeed: base.moveSpeed * earlySoften,
+      packTime: base.packTime * (s <= 2 ? 1.16 : 1.07),
+      dodgeSkill: base.dodgeSkill * (s <= 2 ? 0.68 : 0.82),
+      coverSkill: base.coverSkill * 0.82,
+      aimSpread: base.aimSpread * (s <= 2 ? 1.18 : 1.08),
+      postThrowCooldown: base.postThrowCooldown * (s <= 2 ? 1.18 : 1.08)
     };
   }
 
@@ -168,30 +195,28 @@ window.SnowEngine = (() => {
     const list = [];
 
     const makeSide = (isTop) => {
-      const count = Math.random() < 0.38 ? 1 : 2; // 1~2 random obstacles per side!
+      const count = Math.random() < 0.38 ? 1 : 2;
       const usedX = [];
       for (let i = 0; i < count; i++) {
         const type = types[Math.floor(Math.random() * types.length)];
         const isWide = type === 'snow_wall' || type === 'log_fence' || type === 'igloo';
-        const w = isWide ? 82 + Math.random() * 20 : 54 + Math.random() * 10;
+        const w = isWide ? 84 + Math.random() * 20 : 56 + Math.random() * 10;
         const h = isWide ? 36 + Math.random() * 6 : 48 + Math.random() * 8;
 
         let x = W / 2;
         if (count === 1) {
           x = 135 + Math.random() * (W - 270);
         } else {
-          // Left slot or Right slot with natural variation
-          const base = i === 0 ? 125 : W - 125;
-          x = base + (Math.random() - 0.5) * 95;
-          // Ensure comfortable gap between the 2 obstacles
-          if (usedX.length > 0 && Math.abs(x - usedX[0]) < 155) {
-            x = usedX[0] < W / 2 ? usedX[0] + 175 : usedX[0] - 175;
+          const base = i === 0 ? 128 : W - 128;
+          x = base + (Math.random() - 0.5) * 90;
+          if (usedX.length > 0 && Math.abs(x - usedX[0]) < 160) {
+            x = usedX[0] < W / 2 ? usedX[0] + 180 : usedX[0] - 180;
           }
-          x = Math.max(76, Math.min(W - 76, x));
+          x = Math.max(78, Math.min(W - 78, x));
         }
         usedX.push(x);
 
-        const yOffset = 105 + Math.random() * 78;
+        const yOffset = 108 + Math.random() * 76;
         const y = isTop ? MID_Y - yOffset : MID_Y + yOffset;
         list.push({ id: list.length + 1, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), type });
       }
@@ -202,30 +227,48 @@ window.SnowEngine = (() => {
     return list;
   }
 
+  function triggerObstaclesVanish() {
+    if (obstaclesCleared) return;
+    obstaclesCleared = true;
+    showdownBannerTimer = 2.8;
+
+    // Dramatic snow burst from every obstacle!
+    obstacles.forEach((o) => {
+      spawnBurst(o.x, o.y, '#ffffff', 18);
+      spawnBurst(o.x, o.y - 6, '#90d5ff', 10);
+    });
+    window.SnowAudio.obstaclesClear();
+  }
+
   // ==================== START MATCH ====================
   function createChar(id, team, role, x, y, gender = null) {
     return {
       id,
-      team,        // 'A' (bottom canonical) | 'B' (top canonical)
-      role,        // 'PLAYER' | 'AI'
+      team,
+      role,
       gender,
       x,
       y,
       vx: 0,
       vy: 0,
+      lean: 0,
+      speedRatio: 0,
       alive: true,
       deadAlpha: 1,
       hasSnowball: false,
-      packing: 0,  // 0..1 progress
+      packing: 0,
       isPacking: false,
       throwAnim: 0,
       walkPhase: Math.random() * Math.PI * 2,
       // AI internal state
       aiGoalX: x,
       aiGoalY: y,
-      aiThinkTimer: 0.2 + Math.random() * 0.4,
+      aiThinkTimer: 0.25 + Math.random() * 0.4,
       aiCooldown: 0.5 + Math.random() * 0.7,
-      aiState: 'ROAM', // 'ROAM' | 'COVER_PACK' | 'PEEK_ATTACK' | 'DODGE'
+      aiDodgeTimer: 0,
+      aiDodgeVx: 0,
+      aiDodgeVy: 0,
+      aiState: 'ROAM',
       aiPackSoundTick: 0
     };
   }
@@ -237,10 +280,23 @@ window.SnowEngine = (() => {
     hostGender = options.hostGender || 'male';
     guestGender = options.guestGender || 'female';
     stageCharSpec = window.SnowChars.getStageChar(stageNum);
-    aiConfig = getAiConfig(mode === 'SINGLE' ? stageNum : 13); // Balanced lively AI for Multi!
+
+    if (mode === 'SINGLE') {
+      // Enemy 3 AIs are 1~2 stages stronger than Allied 2 AIs so the user shines!
+      enemyAiConfig = getAiConfig(stageNum);
+      allyAiConfig = getSingleAllyAiConfig(stageNum);
+    } else {
+      // Multiplayer: all 4 AIs are strictly equal & balanced
+      const multiAi = getAiConfig(13);
+      enemyAiConfig = multiAi;
+      allyAiConfig = multiAi;
+    }
 
     timeLeft = MATCH_DURATION;
     startCountdown = 1.5;
+    obstaclesCleared = false;
+    obstacleFadeAlpha = 1;
+    showdownBannerTimer = 0;
     matchEnded = false;
     pendingOutcome = null;
     endDelayTimer = 0;
@@ -252,22 +308,17 @@ window.SnowEngine = (() => {
 
     resetInputs();
 
-    // Obstacles: Host/Single generates randomly; Guest receives from Host
     obstacles = options.obstacles ? options.obstacles.map((o) => ({ ...o })) : generateRandomObstacles();
 
-    // 6 Characters:
-    // Team A (Bottom canonical): [0]=Host/Single Player, [1]=AI, [2]=AI
-    // Team B (Top canonical): [3]=Guest Player (Multi) or AI (Single), [4]=AI, [5]=AI
     chars = [
-      createChar('A0', 'A', 'PLAYER', W * 0.5, H - 90, hostGender),
-      createChar('A1', 'A', 'AI',     W * 0.22, H - 120),
-      createChar('A2', 'A', 'AI',     W * 0.78, H - 120),
-      createChar('B0', 'B', mode === 'SINGLE' ? 'AI' : 'PLAYER', W * 0.5, 90, mode === 'SINGLE' ? null : guestGender),
-      createChar('B1', 'B', 'AI',     W * 0.22, 120),
-      createChar('B2', 'B', 'AI',     W * 0.78, 120)
+      createChar('A0', 'A', 'PLAYER', W * 0.5, H - 92, hostGender),
+      createChar('A1', 'A', 'AI',     W * 0.22, H - 122),
+      createChar('A2', 'A', 'AI',     W * 0.78, H - 122),
+      createChar('B0', 'B', mode === 'SINGLE' ? 'AI' : 'PLAYER', W * 0.5, 92, mode === 'SINGLE' ? null : guestGender),
+      createChar('B1', 'B', 'AI',     W * 0.22, 122),
+      createChar('B2', 'B', 'AI',     W * 0.78, 122)
     ];
 
-    // Push any character out if somehow overlapping an obstacle
     chars.forEach(resolveCharObstacles);
 
     running = true;
@@ -312,6 +363,10 @@ window.SnowEngine = (() => {
     return isGuestView() ? chars[3] : chars[0];
   }
 
+  function getActiveObstacles() {
+    return obstaclesCleared ? [] : obstacles;
+  }
+
   // ==================== INPUT HANDLING (PC + TOUCH) ====================
   function screenToWorld(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
@@ -335,12 +390,10 @@ window.SnowEngine = (() => {
   function bindInputEvents() {
     if (!canvas) return;
 
-    // Disable right-click context menu on the snowfield
     canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
     });
 
-    // Keyboard
     window.addEventListener('keydown', (e) => {
       if (!running) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', ' '].includes(e.key) || e.code === 'Space') {
@@ -367,7 +420,6 @@ window.SnowEngine = (() => {
       localInput.packing = false;
     });
 
-    // Unified Pointer Events (works seamlessly for Mouse & Touch!)
     canvas.addEventListener('pointerdown', (e) => {
       if (!running || matchEnded) return;
       window.SnowAudio.init();
@@ -380,7 +432,6 @@ window.SnowEngine = (() => {
       const isMouse = e.pointerType === 'mouse';
       const isRightBtn = isMouse && e.button === 2;
 
-      // Case 1: Desktop Right-Click Hold -> Pack Snowball!
       if (isRightBtn) {
         pointerState.active = true;
         pointerState.pointerId = e.pointerId;
@@ -391,10 +442,8 @@ window.SnowEngine = (() => {
         return;
       }
 
-      // Case 2: Left-Click or Touch on OPPONENT side (top half on screen)
       if (pos.sy < MID_Y) {
         if (myChar.hasSnowball) {
-          // Throw snowball directly at tapped/clicked target!
           localInput.throwTarget = { x: pos.wx, y: pos.wy };
           localInput.packing = false;
           if (isGuestView() && callbacks.onGuestInput) {
@@ -402,16 +451,13 @@ window.SnowEngine = (() => {
           }
           return;
         }
-        // If touch (mobile) and NOT holding snowball, allow long-press anywhere to pack!
         if (!isMouse) {
           startTouchHoldWatch(e, pos);
         }
         return;
       }
 
-      // Case 3: Left-Click or Touch on MY side (bottom half on screen)
       if (isMouse) {
-        // Desktop left click/drag moves player cleanly in own half
         pointerState.active = true;
         pointerState.pointerId = e.pointerId;
         pointerState.isRightButton = false;
@@ -419,7 +465,6 @@ window.SnowEngine = (() => {
         setLocalMoveTarget(pos.wx, pos.wy, pos.sx, pos.sy);
         try { canvas.setPointerCapture(e.pointerId); } catch {}
       } else {
-        // Touch: tap/drag moves; holding still (~200ms) packs a snowball!
         startTouchHoldWatch(e, pos);
       }
     });
@@ -438,7 +483,6 @@ window.SnowEngine = (() => {
           setLocalMoveTarget(pos.wx, pos.wy, pos.sx, pos.sy);
         }
       } else {
-        // Touch drag
         if (!pointerState.isLongPressPacking && dist > 16) {
           pointerState.movedFar = true;
           clearPointerTimer();
@@ -467,7 +511,6 @@ window.SnowEngine = (() => {
       if (wasRight || wasPacking) {
         localInput.packing = false;
       } else if (e.pointerType !== 'mouse' && !movedFar && sy >= MID_Y) {
-        // Quick tap on own snowfield -> move there!
         const wy = isGuestView() ? H - sy : sy;
         setLocalMoveTarget(sx, wy, sx, sy);
       }
@@ -505,9 +548,8 @@ window.SnowEngine = (() => {
 
   // ==================== MULTIPLAYER SYNC HELPERS ====================
   function buildGuestInputPacket(includeThrow = false) {
-    let dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    // In Guest view, screen UP is canonical DOWN (+y)
-    let dy = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+    const dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const dy = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
     const pkt = {
       dx,
       dy,
@@ -536,6 +578,7 @@ window.SnowEngine = (() => {
     return {
       t: Math.round(timeLeft * 10) / 10,
       sc: Math.round(startCountdown * 10) / 10,
+      oc: obstaclesCleared ? 1 : 0,
       c: chars.map((ch) => [
         Math.round(ch.x),
         Math.round(ch.y),
@@ -561,20 +604,17 @@ window.SnowEngine = (() => {
     timeLeft = snap.t;
     startCountdown = snap.sc;
 
+    if (snap.oc === 1 && !obstaclesCleared) {
+      triggerObstaclesVanish();
+    }
+
     if (Array.isArray(snap.c) && snap.c.length === chars.length) {
       snap.c.forEach((arr, idx) => {
         const ch = chars[idx];
         const prevAlive = ch.alive;
         const prevHas = ch.hasSnowball;
-        const nx = arr[0];
-        const ny = arr[1];
-        ch.vx = (nx - ch.x) * 14;
-        ch.vy = (ny - ch.y) * 14;
-        // Smooth blend on Guest (faster snap if far)
-        const dist = Math.hypot(nx - ch.x, ny - ch.y);
-        const lerp = dist > 60 ? 1 : 0.45;
-        ch.x += (nx - ch.x) * lerp;
-        ch.y += (ny - ch.y) * lerp;
+        ch._netX = arr[0];
+        ch._netY = arr[1];
         ch.alive = arr[2] === 1;
         ch.deadAlpha = arr[3] / 100;
         ch.hasSnowball = arr[4] === 1;
@@ -593,7 +633,6 @@ window.SnowEngine = (() => {
 
     if (Array.isArray(snap.s)) {
       const incomingIds = new Set(snap.s.map((a) => a[0]));
-      // Spawn snow puff where old snowballs disappeared
       snowballs.forEach((oldSb) => {
         if (!incomingIds.has(oldSb.id)) {
           spawnBurst(oldSb.x, oldSb.y, '#e6f5ff', 7);
@@ -620,6 +659,13 @@ window.SnowEngine = (() => {
     lastTs = ts;
 
     updateAmbient(dt);
+
+    if (obstaclesCleared && obstacleFadeAlpha > 0) {
+      obstacleFadeAlpha = Math.max(0, obstacleFadeAlpha - dt * 1.9);
+    }
+    if (showdownBannerTimer > 0) {
+      showdownBannerTimer = Math.max(0, showdownBannerTimer - dt);
+    }
 
     if (mode === 'MULTI_GUEST') {
       updateGuestClient(dt, ts);
@@ -660,43 +706,57 @@ window.SnowEngine = (() => {
     }
   }
 
+  function updateBannerState(myChar) {
+    if (!callbacks.onBanner) return;
+    if (startCountdown > 0.45) {
+      callbacks.onBanner('❄️ 눈싸움 시작 준비! ❄️');
+    } else if (startCountdown > 0) {
+      callbacks.onBanner('🎯 START! 🎯');
+    } else if (showdownBannerTimer > 0) {
+      callbacks.onBanner('🔥 최후의 30초 결전! 모든 장애물 소멸! 🔥');
+    } else if (myChar && !myChar.alive && !matchEnded) {
+      callbacks.onBanner('💫 탈락! 아군 AI 응원 중...');
+    } else {
+      callbacks.onBanner('');
+    }
+  }
+
   function updateGuestClient(dt, ts) {
-    // Clear moveTarget on Guest once arrived or when using keyboard arrows
     const myChar = chars[3];
     if (keys.up || keys.down || keys.left || keys.right) {
       localInput.moveTarget = null;
     } else if (myChar && localInput.moveTarget) {
-      if (Math.hypot(localInput.moveTarget.x - myChar.x, localInput.moveTarget.y - myChar.y) < 14) {
+      if (Math.hypot(localInput.moveTarget.x - myChar.x, localInput.moveTarget.y - myChar.y) < 16) {
         localInput.moveTarget = null;
       }
     }
 
-    // Predict local guest movement lightly & animate snowballs between host snapshots
-    if (startCountdown > 0) {
-      if (callbacks.onBanner) {
-        callbacks.onBanner(startCountdown > 0.5 ? '❄️ 눈싸움 시작 준비! ❄️' : '🎯 START! 🎯');
-      }
-    } else {
-      if (myChar && !myChar.alive && !matchEnded) {
-        if (callbacks.onBanner) callbacks.onBanner('💫 탈락! 아군 AI 응원 중...');
-      } else if (callbacks.onBanner) {
-        callbacks.onBanner('');
-      }
-    }
+    updateBannerState(myChar);
 
-    // Extrapolate snowballs smoothly between snapshots
+    // Buttery smooth exponential interpolation on Guest
+    const follow = 1 - Math.exp(-16 * dt);
+    chars.forEach((ch) => {
+      if (ch._netX !== undefined) {
+        const dx = ch._netX - ch.x;
+        const dy = ch._netY - ch.y;
+        const step = Math.hypot(dx, dy) > 90 ? 1 : follow;
+        const prevX = ch.x;
+        const prevY = ch.y;
+        ch.x += dx * step;
+        ch.y += dy * step;
+        const instVx = (ch.x - prevX) / dt;
+        const instVy = (ch.y - prevY) / dt;
+        ch.vx += (instVx - ch.vx) * (1 - Math.exp(-12 * dt));
+        ch.vy += (instVy - ch.vy) * (1 - Math.exp(-12 * dt));
+      }
+      updateCharAnimKinematics(ch, dt, PLAYER_SPEED);
+    });
+
     snowballs.forEach((sb) => {
       sb.x += sb.vx * dt;
       sb.y += sb.vy * dt;
     });
 
-    chars.forEach((ch) => {
-      if (Math.hypot(ch.vx, ch.vy) > 12) {
-        ch.walkPhase += dt * 11;
-      }
-    });
-
-    // Send Guest input to Host at ~18Hz
     if (ts - lastGuestInputAt >= 55 && callbacks.onGuestInput) {
       lastGuestInputAt = ts;
       const hasThrow = Boolean(localInput.throwTarget);
@@ -707,12 +767,8 @@ window.SnowEngine = (() => {
   function updateAuthoritative(dt, ts) {
     if (startCountdown > 0) {
       startCountdown = Math.max(0, startCountdown - dt);
-      if (callbacks.onBanner) {
-        if (startCountdown > 0.45) callbacks.onBanner('❄️ 눈싸움 시작 준비! ❄️');
-        else if (startCountdown > 0) callbacks.onBanner('🎯 START! 🎯');
-        else callbacks.onBanner('');
-      }
-      if (mode === 'MULTI_HOST' && ts - lastSyncSentAt >= 60 && callbacks.onHostSync) {
+      updateBannerState(chars[0]);
+      if (mode === 'MULTI_HOST' && ts - lastSyncSentAt >= 58 && callbacks.onHostSync) {
         lastSyncSentAt = ts;
         callbacks.onHostSync(exportStateSnapshot());
       }
@@ -723,6 +779,12 @@ window.SnowEngine = (() => {
       const prevSec = Math.ceil(timeLeft);
       timeLeft = Math.max(0, timeLeft - dt);
       const curSec = Math.ceil(timeLeft);
+
+      // At 2:30 elapsed (30 seconds remaining), shatter & clear ALL obstacles!
+      if (!obstaclesCleared && timeLeft <= FINAL_SHOWDOWN_SEC) {
+        triggerObstaclesVanish();
+      }
+
       if (curSec !== prevSec) {
         emitHud();
         if (curSec <= 10 && curSec > 0) {
@@ -755,24 +817,16 @@ window.SnowEngine = (() => {
       } else if (ch.id === 'B0' && mode === 'MULTI_HOST') {
         updateHumanChar(ch, dt, guestInput, () => { guestInput.throwTarget = null; }, false);
       } else {
-        updateAiChar(ch, dt);
+        // Single mode: Team B (Enemy 3 AIs) uses enemyAiConfig (stage), Team A (Allied 2 AIs) uses allyAiConfig (1~2 stages lower)
+        const cfg = ch.team === 'B' ? enemyAiConfig : allyAiConfig;
+        updateAiChar(ch, dt, cfg);
       }
     });
 
-    // Update spectating banner if local player is eliminated while match continues
-    if (!matchEnded) {
-      const myChar = chars[0];
-      if (!myChar.alive) {
-        if (callbacks.onBanner) callbacks.onBanner('💫 탈락! 아군 AI 응원 중...');
-      } else if (callbacks.onBanner) {
-        callbacks.onBanner('');
-      }
-    }
-
-    // Update Snowballs & Collisions
+    updateBannerState(chars[0]);
     updateSnowballs(dt);
 
-    // Check Match End Conditions
+    // Match End Check
     if (!matchEnded) {
       const aliveA = chars.slice(0, 3).filter((c) => c.alive).length;
       const aliveB = chars.slice(3, 6).filter((c) => c.alive).length;
@@ -799,8 +853,7 @@ window.SnowEngine = (() => {
       }
     }
 
-    // Host broadcasts compact state snapshot at ~17Hz
-    if (mode === 'MULTI_HOST' && ts - lastSyncSentAt >= 58 && callbacks.onHostSync) {
+    if (mode === 'MULTI_HOST' && ts - lastSyncSentAt >= 56 && callbacks.onHostSync) {
       lastSyncSentAt = ts;
       callbacks.onHostSync(exportStateSnapshot());
     }
@@ -820,7 +873,6 @@ window.SnowEngine = (() => {
 
   // ==================== HUMAN CHARACTER UPDATE ====================
   function updateHumanChar(ch, dt, inp, clearThrowFn, playLocalAudio) {
-    // Handle Throw First
     if (inp.throwTarget && ch.hasSnowball) {
       throwSnowball(ch, inp.throwTarget.x, inp.throwTarget.y, PLAYER_THROW_SPEED);
       clearThrowFn();
@@ -828,14 +880,12 @@ window.SnowEngine = (() => {
       clearThrowFn();
     }
 
-    // Packing snowball?
     if (inp.packing && !ch.hasSnowball) {
       ch.isPacking = true;
-      ch.vx = 0;
-      ch.vy = 0;
+      moveCharacterSmooth(ch, 0, 0, PLAYER_SPEED, dt, 18);
       ch.packing += dt / PLAYER_PACK_TIME;
       ch.aiPackSoundTick += dt;
-      if (playLocalAudio && ch.aiPackSoundTick >= 0.16) {
+      if (playLocalAudio && ch.aiPackSoundTick >= 0.15) {
         ch.aiPackSoundTick = 0;
         window.SnowAudio.packTick();
       }
@@ -843,7 +893,7 @@ window.SnowEngine = (() => {
         ch.packing = 0;
         ch.isPacking = false;
         ch.hasSnowball = true;
-        spawnBurst(ch.x, ch.y + 8, '#ffffff', 8);
+        spawnBurst(ch.x, ch.y + 8, '#ffffff', 10);
         if (playLocalAudio) window.SnowAudio.snowReady();
       }
       return;
@@ -852,13 +902,12 @@ window.SnowEngine = (() => {
       ch.packing = Math.max(0, ch.packing - dt * 2.5);
     }
 
-    // Movement: Keyboard overrides click/touch target
-    let vx = 0;
-    let vy = 0;
+    let tvx = 0;
+    let tvy = 0;
     if (inp.dx !== 0 || inp.dy !== 0) {
       const len = Math.hypot(inp.dx, inp.dy);
-      vx = (inp.dx / len) * PLAYER_SPEED;
-      vy = (inp.dy / len) * PLAYER_SPEED;
+      tvx = (inp.dx / len) * PLAYER_SPEED;
+      tvy = (inp.dy / len) * PLAYER_SPEED;
       if (ch.id === 'A0') localInput.moveTarget = null;
       else guestInput.moveTarget = null;
     } else if (inp.moveTarget) {
@@ -866,68 +915,73 @@ window.SnowEngine = (() => {
       const dy = inp.moveTarget.y - ch.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 6) {
-        const spd = Math.min(PLAYER_SPEED, dist / dt);
-        vx = (dx / dist) * spd;
-        vy = (dy / dist) * spd;
+        // Gentle ease-in deceleration near target so touch/click stops look super smooth!
+        const arrivalScale = Math.min(1, dist / 28);
+        const spd = Math.max(48, PLAYER_SPEED * arrivalScale);
+        tvx = (dx / dist) * spd;
+        tvy = (dy / dist) * spd;
       } else {
         if (ch.id === 'A0') localInput.moveTarget = null;
         else guestInput.moveTarget = null;
       }
     }
 
-    moveCharacter(ch, vx, vy, dt);
+    moveCharacterSmooth(ch, tvx, tvy, PLAYER_SPEED, dt, 15);
   }
 
-  // ==================== AI CHARACTER BRAIN (Identical for all 5 AIs!) ====================
-  function updateAiChar(ch, dt) {
-    const cfg = aiConfig;
+  // ==================== AI CHARACTER BRAIN (Smooth & Natural) ====================
+  function updateAiChar(ch, dt, cfg) {
     const enemies = chars.filter((c) => c.alive && c.team !== ch.team);
     if (enemies.length === 0) return;
 
     ch.aiCooldown = Math.max(0, ch.aiCooldown - dt);
     ch.aiThinkTimer -= dt;
 
-    // 1. Incoming Snowball Threat Detection & Dodge Reflex!
+    // Maintain smooth dodge commitment so AI glides in an arc rather than jittering
+    if (ch.aiDodgeTimer > 0) {
+      ch.aiDodgeTimer = Math.max(0, ch.aiDodgeTimer - dt);
+      moveCharacterSmooth(ch, ch.aiDodgeVx, ch.aiDodgeVy, cfg.moveSpeed, dt, 9.5);
+      return;
+    }
+
+    // 1. Incoming Snowball Threat Detection & Smooth Dodge Reflex
     const threat = findIncomingThreat(ch, cfg.dodgeDetectDist);
     if (threat && Math.random() < cfg.dodgeSkill) {
-      // Cancel packing if dodge is urgent!
-      if (threat.ttc < 0.42 || cfg.stage >= 16) {
+      if (threat.ttc < 0.44 || cfg.stage >= 16) {
         ch.isPacking = false;
         ch.packing = Math.max(0, ch.packing - dt * 2);
       }
       if (!ch.isPacking) {
-        // Dodge perpendicular to snowball trajectory, preferring open space away from walls/obstacles
         const sLen = Math.hypot(threat.sb.vx, threat.sb.vy) || 1;
         const px = -threat.sb.vy / sLen;
         const py = threat.sb.vx / sLen;
+        const activeObs = getActiveObstacles();
 
-        // Evaluate +perp vs -perp side
         const scoreSide = (dir) => {
-          const tx = ch.x + px * dir * 68;
-          const ty = ch.y + py * dir * 68;
+          const tx = ch.x + px * dir * 74;
+          const ty = ch.y + py * dir * 74;
           let sc = 0;
-          if (tx < 36 || tx > W - 36) sc -= 120;
+          if (tx < 38 || tx > W - 38) sc -= 120;
           const bounds = getTerritoryBounds(ch.team);
-          if (ty < bounds.minY + 12 || ty > bounds.maxY - 12) sc -= 120;
-          obstacles.forEach((o) => {
+          if (ty < bounds.minY + 14 || ty > bounds.maxY - 14) sc -= 120;
+          activeObs.forEach((o) => {
             if (pointNearObstacle(tx, ty, o, CHAR_RADIUS + 8)) sc -= 90;
           });
-          // Slight bonus for moving behind cover!
           return sc;
         };
 
         const bestDir = scoreSide(1) >= scoreSide(-1) ? 1 : -1;
-        const vx = px * bestDir * cfg.moveSpeed;
-        const vy = py * bestDir * cfg.moveSpeed;
-        moveCharacter(ch, vx, vy, dt);
+        ch.aiDodgeVx = px * bestDir * cfg.moveSpeed;
+        ch.aiDodgeVy = py * bestDir * cfg.moveSpeed;
+        ch.aiDodgeTimer = 0.28;
+        moveCharacterSmooth(ch, ch.aiDodgeVx, ch.aiDodgeVy, cfg.moveSpeed, dt, 10);
         return;
       }
     }
 
-    // 2. Currently packing a snowball?
+    // 2. Currently packing a snowball
     if (ch.isPacking) {
-      ch.vx = 0;
-      ch.vy = 0;
+      moveCharacterSmooth(ch, 0, 0, cfg.moveSpeed, dt, 14);
       ch.packing += dt / cfg.packTime;
       if (ch.packing >= 1) {
         ch.packing = 0;
@@ -937,34 +991,29 @@ window.SnowEngine = (() => {
       return;
     }
 
-    // 3. Has snowball -> Aim, Peek around cover if needed, and Throw!
+    // 3. Has snowball -> Aim, Peek smoothly around cover if blocked, and Throw
     if (ch.hasSnowball) {
-      // Pick target (closer or stationary/packing enemy preferred at high stages)
       const target = pickBestTarget(ch, enemies, cfg);
       const dist = Math.hypot(target.x - ch.x, target.y - ch.y);
       const flightTime = dist / cfg.throwSpeed;
 
-      // Predictive aiming (leading target velocity)
       let aimX = target.x + target.vx * flightTime * cfg.leadFactor;
       let aimY = target.y + target.vy * flightTime * cfg.leadFactor;
-      aimX = Math.max(24, Math.min(W - 24, aimX));
+      aimX = Math.max(26, Math.min(W - 26, aimX));
       const enemyBounds = getTerritoryBounds(target.team);
       aimY = Math.max(enemyBounds.minY, Math.min(enemyBounds.maxY, aimY));
 
-      // Check if an obstacle blocks the shot (for smart AIs stage 10+)
       const blocked = cfg.losCheck && isLineBlockedByObstacle(ch.x, ch.y, aimX, aimY);
 
       if (blocked) {
-        // Sidestep smoothly out of cover to get a clean shot!
-        const sideDir = (ch.x < W / 2) ? 1 : -1;
-        const stepX = ch.x + sideDir * 70;
-        const stepY = ch.team === 'A' ? Math.max(MID_Y + 45, ch.y - 30) : Math.min(MID_Y - 45, ch.y + 30);
-        steerToward(ch, stepX, stepY, cfg.moveSpeed, dt);
+        const sideDir = ch.x < W / 2 ? 1 : -1;
+        const stepX = ch.x + sideDir * 78;
+        const stepY = ch.team === 'A' ? Math.max(MID_Y + 48, ch.y - 30) : Math.min(MID_Y - 48, ch.y + 30);
+        steerTowardSmooth(ch, stepX, stepY, cfg.moveSpeed, dt);
         return;
       }
 
       if (ch.aiCooldown <= 0) {
-        // Apply stage-scaled angular spread
         const baseAngle = Math.atan2(aimY - ch.y, aimX - ch.x);
         const spread = (Math.random() - 0.5) * 2 * cfg.aimSpread;
         const finalAngle = baseAngle + spread;
@@ -972,24 +1021,21 @@ window.SnowEngine = (() => {
         const ty = ch.y + Math.sin(finalAngle) * 300;
         throwSnowball(ch, tx, ty, cfg.throwSpeed);
         ch.aiCooldown = cfg.postThrowCooldown * (0.75 + Math.random() * 0.5);
-        ch.aiThinkTimer = 0; // immediately pick next move
+        ch.aiThinkTimer = 0;
         return;
       } else {
-        // Strafe while waiting for throw cooldown
-        steerToward(ch, ch.aiGoalX, ch.aiGoalY, cfg.moveSpeed * 0.85, dt);
+        steerTowardSmooth(ch, ch.aiGoalX, ch.aiGoalY, cfg.moveSpeed * 0.85, dt);
         return;
       }
     }
 
-    // 4. Needs snowball -> Decide whether to take cover behind an obstacle first or pack right away!
+    // 4. Needs snowball -> Move behind cover (if obstacles remain) or roam smoothly and pack
     if (ch.aiThinkTimer <= 0) {
-      ch.aiThinkTimer = cfg.thinkInterval * (0.8 + Math.random() * 0.45);
-
-      const mySideObs = obstacles.filter((o) => (ch.team === 'A' ? o.y > MID_Y : o.y < MID_Y));
+      ch.aiThinkTimer = cfg.thinkInterval * (0.85 + Math.random() * 0.5);
+      const mySideObs = getActiveObstacles().filter((o) => (ch.team === 'A' ? o.y > MID_Y : o.y < MID_Y));
       const useCover = mySideObs.length > 0 && Math.random() < cfg.coverSkill;
 
       if (useCover) {
-        // Choose nearest obstacle on own side and stand safely behind it!
         let bestObs = mySideObs[0];
         let bestD = Infinity;
         mySideObs.forEach((o) => {
@@ -998,25 +1044,23 @@ window.SnowEngine = (() => {
         });
         ch.aiGoalX = bestObs.x + (Math.random() - 0.5) * (bestObs.w * 0.45);
         ch.aiGoalY = ch.team === 'A'
-          ? Math.min(H - 36, bestObs.y + bestObs.h * 0.5 + CHAR_RADIUS + 14)
-          : Math.max(36, bestObs.y - bestObs.h * 0.5 - CHAR_RADIUS - 14);
+          ? Math.min(H - 40, bestObs.y + bestObs.h * 0.5 + CHAR_RADIUS + 16)
+          : Math.max(40, bestObs.y - bestObs.h * 0.5 - CHAR_RADIUS - 16);
         ch.aiState = 'COVER_PACK';
       } else {
-        // Pick a smart open spot in own territory
         const bounds = getTerritoryBounds(ch.team);
-        ch.aiGoalX = 48 + Math.random() * (W - 96);
-        ch.aiGoalY = bounds.minY + 32 + Math.random() * (bounds.maxY - bounds.minY - 64);
+        ch.aiGoalX = 52 + Math.random() * (W - 104);
+        ch.aiGoalY = bounds.minY + 34 + Math.random() * (bounds.maxY - bounds.minY - 68);
         ch.aiState = 'ROAM';
       }
     }
 
     const distToGoal = Math.hypot(ch.aiGoalX - ch.x, ch.aiGoalY - ch.y);
-    if (distToGoal < 22 || (ch.aiState === 'ROAM' && distToGoal < 48 && Math.random() < 0.08 + cfg.stage * 0.006)) {
-      // Safe enough -> start packing snowball!
+    if (distToGoal < 24 || (ch.aiState === 'ROAM' && distToGoal < 52 && Math.random() < 0.08 + cfg.stage * 0.006)) {
       ch.isPacking = true;
       ch.packing = 0;
     } else {
-      steerToward(ch, ch.aiGoalX, ch.aiGoalY, cfg.moveSpeed, dt);
+      steerTowardSmooth(ch, ch.aiGoalX, ch.aiGoalY, cfg.moveSpeed, dt);
     }
   }
 
@@ -1036,7 +1080,7 @@ window.SnowEngine = (() => {
       const closestX = sb.x + sb.vx * ttc;
       const closestY = sb.y + sb.vy * ttc;
       const missDist = Math.hypot(ch.x - closestX, ch.y - closestY);
-      if (missDist < CHAR_RADIUS + SNOWBALL_RADIUS + 18) {
+      if (missDist < CHAR_RADIUS + SNOWBALL_RADIUS + 20) {
         if (!best || ttc < best.ttc) {
           best = { sb, ttc };
         }
@@ -1054,78 +1098,117 @@ window.SnowEngine = (() => {
     enemies.forEach((e) => {
       const d = Math.hypot(e.x - ch.x, e.y - ch.y);
       let score = -d;
-      if (e.isPacking) score += 110; // Punish stationary packers!
+      if (e.isPacking) score += 110;
       if (!isLineBlockedByObstacle(ch.x, ch.y, e.x, e.y)) score += 140;
+      // In Single mode, enemy AIs slightly prefer engaging allied AIs first when close,
+      // while still threatening the player so the player stays engaged!
+      if (mode === 'SINGLE' && ch.team === 'B' && e.role === 'AI') {
+        score += 38;
+      }
       if (score > bestScore) { bestScore = score; best = e; }
     });
     return best;
   }
 
-  function steerToward(ch, gx, gy, speed, dt) {
-    const dx = gx - ch.x;
-    const dy = gy - ch.y;
+  function steerTowardSmooth(ch, gx, gy, speed, dt) {
+    let dx = gx - ch.x;
+    let dy = gy - ch.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 4) {
-      ch.vx = 0;
-      ch.vy = 0;
+    if (dist < 5) {
+      moveCharacterSmooth(ch, 0, 0, speed, dt, 10);
       return;
     }
-    const spd = Math.min(speed, dist / dt);
-    moveCharacter(ch, (dx / dist) * spd, (dy / dist) * spd, dt);
+    dx /= dist;
+    dy /= dist;
+
+    // Gentle obstacle avoidance steering so AIs curve naturally around cover
+    const activeObs = getActiveObstacles();
+    activeObs.forEach((o) => {
+      const odx = ch.x - o.x;
+      const ody = ch.y - o.y;
+      const od = Math.hypot(odx, ody);
+      const avoidR = Math.max(o.w, o.h) * 0.55 + CHAR_RADIUS + 18;
+      if (od > 1 && od < avoidR) {
+        const weight = ((avoidR - od) / avoidR) * 1.1;
+        dx += (odx / od) * weight;
+        dy += (ody / od) * weight;
+      }
+    });
+
+    const nLen = Math.hypot(dx, dy) || 1;
+    const arrivalScale = Math.min(1, dist / 26);
+    const spd = speed * Math.max(0.35, arrivalScale);
+    moveCharacterSmooth(ch, (dx / nLen) * spd, (dy / nLen) * spd, speed, dt, 8.2);
   }
 
-  // ==================== MOVEMENT & COLLISION PHYSICS ====================
+  // ==================== SMOOTH MOVEMENT & COLLISION PHYSICS ====================
   function getTerritoryBounds(team) {
     if (team === 'A') {
-      return { minX: 26, maxX: W - 26, minY: MID_Y + 28, maxY: H - 28 };
+      return { minX: 30, maxX: W - 30, minY: MID_Y + 32, maxY: H - 32 };
     }
-    return { minX: 26, maxX: W - 26, minY: 28, maxY: MID_Y - 28 };
+    return { minX: 30, maxX: W - 30, minY: 32, maxY: MID_Y - 32 };
   }
 
-  function moveCharacter(ch, vx, vy, dt) {
-    ch.vx = vx;
-    ch.vy = vy;
-    ch.x += vx * dt;
-    ch.y += vy * dt;
+  function moveCharacterSmooth(ch, targetVx, targetVy, maxSpeed, dt, responsiveness = 12) {
+    // Exponential velocity smoothing -> buttery curves and organic starts/stops!
+    const alpha = 1 - Math.exp(-responsiveness * dt);
+    ch.vx += (targetVx - ch.vx) * alpha;
+    ch.vy += (targetVy - ch.vy) * alpha;
+
+    if (Math.abs(ch.vx) < 1.5 && Math.abs(targetVx) < 1) ch.vx = 0;
+    if (Math.abs(ch.vy) < 1.5 && Math.abs(targetVy) < 1) ch.vy = 0;
+
+    ch.x += ch.vx * dt;
+    ch.y += ch.vy * dt;
 
     // Clamp to own territory
     const b = getTerritoryBounds(ch.team);
     ch.x = Math.max(b.minX, Math.min(b.maxX, ch.x));
     ch.y = Math.max(b.minY, Math.min(b.maxY, ch.y));
 
-    // Smooth push-out from obstacles
     resolveCharObstacles(ch);
 
-    // Soft separation between living teammates so they don't stack
+    // Smooth soft separation between living teammates
     chars.forEach((other) => {
       if (other === ch || !other.alive || other.team !== ch.team) return;
       const dx = ch.x - other.x;
       const dy = ch.y - other.y;
       const d = Math.hypot(dx, dy);
-      const minSep = CHAR_RADIUS * 2.1;
+      const minSep = CHAR_RADIUS * 2.15;
       if (d > 0.1 && d < minSep) {
-        const push = (minSep - d) * 0.45;
+        const push = (minSep - d) * Math.min(0.45, dt * 10);
         ch.x += (dx / d) * push;
         ch.y += (dy / d) * push;
       }
     });
 
-    // Re-clamp after separation
     ch.x = Math.max(b.minX, Math.min(b.maxX, ch.x));
     ch.y = Math.max(b.minY, Math.min(b.maxY, ch.y));
 
-    const speed = Math.hypot(vx, vy);
-    if (speed > 15) {
-      ch.walkPhase += dt * (speed * 0.065);
-      if (Math.random() < dt * 7) {
-        footprints.push({ x: ch.x + (Math.random() - 0.5) * 8, y: ch.y + 18, life: 1.4 });
-        if (footprints.length > 70) footprints.shift();
+    updateCharAnimKinematics(ch, dt, maxSpeed);
+  }
+
+  function updateCharAnimKinematics(ch, dt, maxSpeed) {
+    const speed = Math.hypot(ch.vx, ch.vy);
+    const targetRatio = Math.min(1, speed / Math.max(80, maxSpeed));
+    ch.speedRatio += (targetRatio - ch.speedRatio) * (1 - Math.exp(-12 * dt));
+
+    // Smooth body lean into horizontal turns
+    const targetLean = Math.max(-0.14, Math.min(0.14, (ch.vx / Math.max(100, maxSpeed)) * 0.12));
+    ch.lean += (targetLean - ch.lean) * (1 - Math.exp(-10 * dt));
+
+    if (speed > 10) {
+      ch.walkPhase += dt * (4.5 + speed * 0.048);
+      if (Math.random() < dt * 6.5) {
+        footprints.push({ x: ch.x + (Math.random() - 0.5) * 9, y: ch.y + 21, life: 1.4 });
+        if (footprints.length > 75) footprints.shift();
       }
     }
   }
 
   function resolveCharObstacles(ch) {
-    obstacles.forEach((o) => {
+    const activeObs = getActiveObstacles();
+    activeObs.forEach((o) => {
       const halfW = o.w * 0.48;
       const halfH = o.h * 0.44;
       const closestX = Math.max(o.x - halfW, Math.min(ch.x, o.x + halfW));
@@ -1139,7 +1222,6 @@ window.SnowEngine = (() => {
           ch.x += (dx / dist) * overlap;
           ch.y += (dy / dist) * overlap;
         } else {
-          // Inside box center fallback
           ch.y += ch.team === 'A' ? halfH + CHAR_RADIUS : -(halfH + CHAR_RADIUS);
         }
       }
@@ -1156,13 +1238,15 @@ window.SnowEngine = (() => {
   }
 
   function isLineBlockedByObstacle(x1, y1, x2, y2) {
+    const activeObs = getActiveObstacles();
+    if (activeObs.length === 0) return false;
     const steps = 14;
     for (let s = 1; s < steps; s++) {
       const f = s / steps;
       const px = x1 + (x2 - x1) * f;
       const py = y1 + (y2 - y1) * f;
-      for (let i = 0; i < obstacles.length; i++) {
-        if (pointNearObstacle(px, py, obstacles[i], SNOWBALL_RADIUS + 2)) {
+      for (let i = 0; i < activeObs.length; i++) {
+        if (pointNearObstacle(px, py, activeObs[i], SNOWBALL_RADIUS + 2)) {
           return true;
         }
       }
@@ -1184,8 +1268,8 @@ window.SnowEngine = (() => {
     snowballs.push({
       id: nextSnowballId++,
       team: ch.team,
-      x: ch.x + (dx / dist) * 18,
-      y: ch.y + (dy / dist) * 18,
+      x: ch.x + (dx / dist) * 20,
+      y: ch.y + (dy / dist) * 20,
       vx,
       vy,
       life: 2.8
@@ -1195,13 +1279,14 @@ window.SnowEngine = (() => {
   }
 
   function updateSnowballs(dt) {
+    const activeObs = getActiveObstacles();
+
     for (let i = snowballs.length - 1; i >= 0; i--) {
       const sb = snowballs[i];
       sb.x += sb.vx * dt;
       sb.y += sb.vy * dt;
       sb.life -= dt;
 
-      // Trail snow sparkle
       if (Math.random() < 0.45) {
         particles.push({
           x: sb.x + (Math.random() - 0.5) * 4,
@@ -1215,16 +1300,15 @@ window.SnowEngine = (() => {
         });
       }
 
-      // Out of bounds
       if (sb.x < -20 || sb.x > W + 20 || sb.y < -20 || sb.y > H + 20 || sb.life <= 0) {
         snowballs.splice(i, 1);
         continue;
       }
 
-      // 1. Check Obstacles FIRST (Obstacles block snowballs & protect characters behind!)
+      // 1. Check Active Obstacles (vanish after 2:30!)
       let hitObs = false;
-      for (let j = 0; j < obstacles.length; j++) {
-        const o = obstacles[j];
+      for (let j = 0; j < activeObs.length; j++) {
+        const o = activeObs[j];
         if (pointNearObstacle(sb.x, sb.y, o, SNOWBALL_RADIUS * 0.85)) {
           spawnBurst(sb.x, sb.y, '#e8f6ff', 12);
           window.SnowAudio.hitObstacle();
@@ -1244,8 +1328,8 @@ window.SnowEngine = (() => {
           ch.alive = false;
           ch.hasSnowball = false;
           ch.isPacking = false;
-          spawnBurst(ch.x, ch.y, '#ffffff', 20);
-          spawnBurst(ch.x, ch.y - 6, '#74c0fc', 10);
+          spawnBurst(ch.x, ch.y, '#ffffff', 22);
+          spawnBurst(ch.x, ch.y - 6, '#74c0fc', 11);
           window.SnowAudio.hitChar();
           snowballs.splice(i, 1);
           emitHud();
@@ -1267,7 +1351,7 @@ window.SnowEngine = (() => {
         g: 160,
         r: 2.5 + Math.random() * 3.8,
         color,
-        life: 0.35 + Math.random() * 0.32
+        life: 0.35 + Math.random() * 0.34
       });
     }
   }
@@ -1303,8 +1387,8 @@ window.SnowEngine = (() => {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle snowy hills/drifts texture
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    // Soft snowdrifts
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
     ctx.beginPath();
     ctx.ellipse(90, 120, 110, 42, -0.1, 0, Math.PI * 2);
     ctx.ellipse(450, 260, 120, 48, 0.12, 0, Math.PI * 2);
@@ -1312,23 +1396,33 @@ window.SnowEngine = (() => {
     ctx.ellipse(430, 720, 115, 44, -0.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle territory zone tinting (Top = Enemy soft coral glow, Bottom = My soft sky glow)
+    // Territory subtle tint
     ctx.fillStyle = 'rgba(255, 107, 152, 0.045)';
     ctx.fillRect(0, 0, W, MID_Y);
     ctx.fillStyle = 'rgba(45, 156, 255, 0.045)';
     ctx.fillRect(0, MID_Y, W, H - MID_Y);
 
-    // Footprints in snow
+    // Final 30s Showdown pulsing border glow!
+    if (obstaclesCleared && !matchEnded) {
+      const pulse = 0.22 + Math.sin(Date.now() * 0.008) * 0.12;
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 75, 105, ${pulse})`;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, W - 10, H - 10);
+      ctx.restore();
+    }
+
+    // Footprints
     footprints.forEach((fp) => {
       ctx.fillStyle = `rgba(118, 168, 214, ${Math.min(0.28, fp.life * 0.2)})`;
       ctx.beginPath();
-      ctx.ellipse(fp.x, worldToScreenY(fp.y), 4.5, 2.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(fp.x, worldToScreenY(fp.y), 4.8, 2.9, 0, 0, Math.PI * 2);
       ctx.fill();
     });
 
-    // Center Midline Divider (Snowy dashed line + cute side flags)
+    // Midline divider
     ctx.save();
-    ctx.strokeStyle = 'rgba(65, 138, 214, 0.45)';
+    ctx.strokeStyle = obstaclesCleared ? 'rgba(255, 89, 100, 0.55)' : 'rgba(65, 138, 214, 0.45)';
     ctx.lineWidth = 3;
     ctx.setLineDash([12, 10]);
     ctx.beginPath();
@@ -1337,7 +1431,6 @@ window.SnowEngine = (() => {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Cute side snow-line markers
     [14, W - 14].forEach((mx) => {
       ctx.fillStyle = '#ff6b98';
       ctx.strokeStyle = '#ffffff';
@@ -1348,11 +1441,10 @@ window.SnowEngine = (() => {
       ctx.stroke();
     });
 
-    // Territory subtle labels
     ctx.font = '700 11px "Noto Sans KR", sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(220, 75, 110, 0.45)';
-    ctx.fillText('상대 진영 · 클릭/터치로 눈덩이 투척 🎯', W - 18, MID_Y - 10);
+    ctx.fillStyle = 'rgba(220, 75, 110, 0.46)';
+    ctx.fillText(obstaclesCleared ? '🔥 결전! 상대 진영 클릭·터치 투척 🎯' : '상대 진영 · 클릭/터치로 눈덩이 투척 🎯', W - 18, MID_Y - 10);
     ctx.fillStyle = 'rgba(34, 118, 204, 0.48)';
     ctx.fillText('우리 진영 · 이동 및 눈덩이 뭉치기 ❄️', W - 18, MID_Y + 20);
     ctx.restore();
@@ -1369,16 +1461,18 @@ window.SnowEngine = (() => {
       ctx.restore();
     }
 
-    // 2. Depth-sorted Obstacles & Characters (by screen Y!)
+    // 2. Depth-sorted Obstacles & Characters (~1.2x enlarged!)
     const drawList = [];
 
-    obstacles.forEach((obs) => {
-      const sy = worldToScreenY(obs.y);
-      drawList.push({
-        sortY: sy + obs.h * 0.35,
-        draw: () => window.SnowChars.drawObstacle(ctx, { ...obs, y: sy })
+    if (obstacleFadeAlpha > 0.01) {
+      obstacles.forEach((obs) => {
+        const sy = worldToScreenY(obs.y);
+        drawList.push({
+          sortY: sy + obs.h * 0.35,
+          draw: () => window.SnowChars.drawObstacle(ctx, { ...obs, y: sy, alpha: obstacleFadeAlpha })
+        });
       });
-    });
+    }
 
     const myTeam = isGuestView() ? 'B' : 'A';
     chars.forEach((ch) => {
@@ -1389,35 +1483,37 @@ window.SnowEngine = (() => {
         ? window.SnowChars.getProtagonist(ch.gender)
         : stageCharSpec;
 
+      // ~1.2x larger characters! Protagonist slightly larger (1.32x) so Hero stands out clearly!
+      const charScale = ch.role === 'PLAYER' ? 1.32 : 1.2;
+
       drawList.push({
-        sortY: sy + 18,
+        sortY: sy + 22,
         draw: () => {
           window.SnowChars.drawCharacter(ctx, ch.x, sy, {
             spec,
-            scale: ch.role === 'PLAYER' ? 1.08 : 1.0,
+            scale: charScale,
             team: ch.team === myTeam ? 'mine' : 'enemy',
             isPlayer: isMe,
             walkPhase: ch.walkPhase,
-            isMoving: Math.hypot(ch.vx, ch.vy) > 12,
+            speedRatio: ch.speedRatio,
+            lean: ch.lean,
             packing: ch.packing,
             hasSnowball: ch.hasSnowball,
             throwAnim: ch.throwAnim,
             deadAlpha: ch.deadAlpha
           });
 
-          // Packing progress ring around character!
           if (ch.alive && ch.packing > 0.02 && !ch.hasSnowball) {
             drawPackingRing(ctx, ch.x, sy, ch.packing, isMe);
           }
 
-          // Glowing "READY!" indicator ring for local player when holding snowball
           if (isMe && ch.alive && ch.hasSnowball) {
-            const pulse = 0.65 + Math.sin(Date.now() * 0.01) * 0.35;
+            const pulse = 0.7 + Math.sin(Date.now() * 0.01) * 0.3;
             ctx.save();
-            ctx.font = '800 11px "Noto Sans KR", sans-serif';
+            ctx.font = '800 11.5px "Noto Sans KR", sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillStyle = `rgba(29, 122, 229, ${pulse})`;
-            ctx.fillText('❄️ 던지기 준비!', ch.x, sy + 36);
+            ctx.fillStyle = `rgba(22, 110, 218, ${pulse})`;
+            ctx.fillText('❄️ 던지기 준비!', ch.x, sy + 44);
             ctx.restore();
           }
         }
@@ -1432,13 +1528,11 @@ window.SnowEngine = (() => {
       const sy = worldToScreenY(sb.y);
       const isMineTeam = sb.team === myTeam;
       ctx.save();
-      // Ground shadow under flying snowball
       ctx.fillStyle = 'rgba(26, 65, 112, 0.16)';
       ctx.beginPath();
-      ctx.ellipse(sb.x, sy + 14, SNOWBALL_RADIUS * 0.85, 3.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(sb.x, sy + 15, SNOWBALL_RADIUS * 0.85, 4, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Snowball body
       const grad = ctx.createRadialGradient(sb.x - 3, sy - 3, 1.5, sb.x, sy, SNOWBALL_RADIUS);
       grad.addColorStop(0, '#ffffff');
       grad.addColorStop(0.7, isMineTeam ? '#dff2ff' : '#ffe3ec');
@@ -1453,7 +1547,7 @@ window.SnowEngine = (() => {
       ctx.restore();
     });
 
-    // 4. Impact / Burst Particles
+    // 4. Particles
     particles.forEach((p) => {
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2.2));
@@ -1464,7 +1558,7 @@ window.SnowEngine = (() => {
       ctx.restore();
     });
 
-    // 5. Gentle Falling Ambient Snowflakes
+    // 5. Gentle Falling Snowflakes
     ctx.save();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
     snowFlakes.forEach((f) => {
@@ -1477,17 +1571,17 @@ window.SnowEngine = (() => {
 
   function drawPackingRing(ctx, x, y, progress, highlight) {
     ctx.save();
-    const r = 28;
+    const r = 34;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
-    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.lineWidth = 5;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, progress));
-    ctx.strokeStyle = highlight ? '#2d9cff' : '#74c0fc';
-    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = highlight ? '#ffb703' : '#74c0fc';
+    ctx.lineWidth = 5;
     ctx.lineCap = 'round';
     ctx.stroke();
     ctx.restore();
@@ -1497,7 +1591,9 @@ window.SnowEngine = (() => {
     W,
     H,
     MATCH_DURATION,
+    FINAL_SHOWDOWN_SEC,
     getAiConfig,
+    getSingleAllyAiConfig,
     init,
     handleResize,
     startMatch,

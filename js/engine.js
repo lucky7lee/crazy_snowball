@@ -98,7 +98,6 @@ window.SnowEngine = (() => {
     active: false,
     pointerId: null,
     isRightButton: false,
-    pendingThrowOnTap: false,
     startScreenX: 0,
     startScreenY: 0,
     curScreenX: 0,
@@ -535,8 +534,7 @@ window.SnowEngine = (() => {
   function triggerLocalThrow(wx, wy) {
     const myChar = getMyChar();
     if (!canCharThrowNow(myChar)) return;
-    const target = computeThrowTargetTowardOpponent(myChar, wx, wy);
-    localInput.throwTarget = target;
+    localInput.throwTarget = { x: wx, y: wy };
     localInput.packing = false;
     if (isGuestView() && callbacks.onGuestInput) {
       callbacks.onGuestInput(buildGuestInputPacket(true));
@@ -593,14 +591,13 @@ window.SnowEngine = (() => {
         pointerState.active = true;
         pointerState.pointerId = e.pointerId;
         pointerState.isRightButton = true;
-        pointerState.pendingThrowOnTap = false;
         localInput.packing = true;
         localInput.moveTarget = null;
         try { canvas.setPointerCapture(e.pointerId); } catch {}
         return;
       }
 
-      // Click/Tap on OPPONENT half (top half on screen)
+      // Click/Tap on OPPONENT half (top half on screen) -> Throw snowball!
       if (pos.sy < MID_Y) {
         if (canCharThrowNow(myChar)) {
           triggerLocalThrow(pos.wx, pos.wy);
@@ -612,35 +609,25 @@ window.SnowEngine = (() => {
         return;
       }
 
-      // Click/Tap on MY half (bottom half on screen):
-      // If holding a snowball (or Rapid-Fire active!), clicking/tapping fires toward the opponent
-      // in that direction, while dragging > 16px still lets you move smoothly!
-      if (canCharThrowNow(myChar)) {
+      // Click/Tap on MY own half (bottom half on screen) -> ALWAYS Move!
+      // (Even while holding a snowball or during 10s Unlimited Snowballs!)
+      if (isMouse || canCharThrowNow(myChar)) {
+        // Immediate smooth move (mouse OR touch when already holding snowball / rapid-fire!)
         clearPointerTimer();
         pointerState.active = true;
         pointerState.pointerId = e.pointerId;
         pointerState.isRightButton = false;
-        pointerState.pendingThrowOnTap = true;
         pointerState.startScreenX = pos.sx;
         pointerState.startScreenY = pos.sy;
         pointerState.curScreenX = pos.sx;
         pointerState.curScreenY = pos.sy;
         pointerState.isLongPressPacking = false;
         pointerState.movedFar = false;
-        try { canvas.setPointerCapture(e.pointerId); } catch {}
-        return;
-      }
-
-      // Not holding snowball -> Move (click/drag) or Touch long-press to pack
-      if (isMouse) {
-        pointerState.active = true;
-        pointerState.pointerId = e.pointerId;
-        pointerState.isRightButton = false;
-        pointerState.pendingThrowOnTap = false;
         localInput.packing = false;
         setLocalMoveTarget(pos.wx, pos.wy, pos.sx, pos.sy);
         try { canvas.setPointerCapture(e.pointerId); } catch {}
       } else {
+        // Touch without snowball -> tap/drag moves, long-press (200ms) packs snowball!
         startTouchHoldWatch(e, pos);
       }
     });
@@ -654,18 +641,8 @@ window.SnowEngine = (() => {
       if (pointerState.isRightButton) return;
 
       const dist = Math.hypot(pos.sx - pointerState.startScreenX, pos.sy - pointerState.startScreenY);
-      if (pointerState.pendingThrowOnTap) {
-        if (dist > 16) {
-          pointerState.movedFar = true;
-          pointerState.pendingThrowOnTap = false;
-          if (pos.sy >= MID_Y) {
-            setLocalMoveTarget(pos.wx, pos.wy, pos.sx, pos.sy);
-          }
-        }
-        return;
-      }
-
-      if (e.pointerType === 'mouse') {
+      const myChar = getMyChar();
+      if (e.pointerType === 'mouse' || canCharThrowNow(myChar)) {
         if (pos.sy >= MID_Y) {
           setLocalMoveTarget(pos.wx, pos.wy, pos.sx, pos.sy);
         }
@@ -684,7 +661,6 @@ window.SnowEngine = (() => {
       if (!pointerState.active || e.pointerId !== pointerState.pointerId) return;
       const wasRight = pointerState.isRightButton;
       const wasPacking = pointerState.isLongPressPacking;
-      const wasPendingThrow = pointerState.pendingThrowOnTap;
       const movedFar = pointerState.movedFar;
       const sx = pointerState.startScreenX;
       const sy = pointerState.startScreenY;
@@ -693,15 +669,8 @@ window.SnowEngine = (() => {
       pointerState.active = false;
       pointerState.pointerId = null;
       pointerState.isRightButton = false;
-      pointerState.pendingThrowOnTap = false;
       pointerState.isLongPressPacking = false;
       pointerState.movedFar = false;
-
-      if (wasPendingThrow && !movedFar) {
-        const wy = isGuestView() ? H - sy : sy;
-        triggerLocalThrow(sx, wy);
-        return;
-      }
 
       if (wasRight || wasPacking) {
         localInput.packing = false;
@@ -1156,8 +1125,7 @@ window.SnowEngine = (() => {
   function updateHumanChar(ch, dt, inp, clearThrowFn, playLocalAudio) {
     if (inp.throwTarget && (ch.hasSnowball || ch.rapidFireTimer > 0)) {
       if (ch.throwMicroCd <= 0) {
-        const aim = computeThrowTargetTowardOpponent(ch, inp.throwTarget.x, inp.throwTarget.y);
-        throwSnowball(ch, aim.x, aim.y, PLAYER_THROW_SPEED);
+        throwSnowball(ch, inp.throwTarget.x, inp.throwTarget.y, PLAYER_THROW_SPEED);
         ch.throwMicroCd = ch.rapidFireTimer > 0 ? 0.15 : 0.05;
         if (ch.rapidFireTimer > 0) {
           ch.hasSnowball = true; // Instant reload during 10s unlimited throw!

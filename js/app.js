@@ -35,6 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnMenuSingle = $('btn-menu-single');
   const btnMenuMulti = $('btn-menu-multi');
   const btnMenuGuide = $('btn-menu-guide');
+  const btnMainRewardBoost = $('btn-main-reward-boost');
   const btnSoundMain = $('btn-sound-main');
 
   // Lobby Controls
@@ -125,6 +126,104 @@ document.addEventListener('DOMContentLoaded', () => {
   let celebrationRaf = null;
   let celebrationRevealTimer = null;
 
+  // ==================== ADMOB NATIVE BRIDGE (INTERSTITIAL & REWARDED) ====================
+  const INTERSTITIAL_EVERY_N_GAMES = 2;
+  const INTERSTITIAL_COOLDOWN_MS = 60000;
+  let completedMatchesSinceAd = 0;
+  let lastInterstitialAt = 0;
+  let pendingStarterBoost = false;
+  let pendingInterstitialCb = null;
+  let pendingInterstitialTimer = null;
+  let pendingRewardCb = null;
+
+  function hasNativeAds() {
+    try {
+      return !!(window.CrazySnowballAndroid && typeof window.CrazySnowballAndroid.isAdMobEnabled === 'function' && window.CrazySnowballAndroid.isAdMobEnabled());
+    } catch {
+      return false;
+    }
+  }
+
+  function refreshRewardBoostButton() {
+    if (!btnMainRewardBoost) return;
+    if (!hasNativeAds()) {
+      btnMainRewardBoost.classList.add('hidden');
+      return;
+    }
+    btnMainRewardBoost.classList.remove('hidden');
+    btnMainRewardBoost.classList.toggle('boost-ready', pendingStarterBoost);
+    btnMainRewardBoost.textContent = pendingStarterBoost
+      ? t('btnRewardBoostActive')
+      : t('btnRewardBoostMain');
+  }
+
+  window.__onNativeInterstitialOpened = () => {
+    if (pendingInterstitialTimer) {
+      clearTimeout(pendingInterstitialTimer);
+      pendingInterstitialTimer = null;
+    }
+  };
+
+  window.__onNativeInterstitialDone = () => {
+    if (pendingInterstitialTimer) {
+      clearTimeout(pendingInterstitialTimer);
+      pendingInterstitialTimer = null;
+    }
+    const cb = pendingInterstitialCb;
+    pendingInterstitialCb = null;
+    if (typeof cb === 'function') cb();
+  };
+
+  window.__onNativeRewardedResult = (earned, status) => {
+    const cb = pendingRewardCb;
+    pendingRewardCb = null;
+    if (earned) {
+      if (window.SnowAudio.itemPickup) window.SnowAudio.itemPickup();
+      if (typeof cb === 'function') cb();
+    } else if (status === 'not_ready') {
+      toast(t('toastRewardNotReady'), 'warn');
+    } else {
+      toast(t('toastRewardCanceled'), 'info');
+    }
+  };
+
+  function maybeShowInterstitial(afterFn) {
+    const runNext = () => { if (typeof afterFn === 'function') afterFn(); };
+    if (!hasNativeAds()) {
+      runNext();
+      return;
+    }
+    const now = Date.now();
+    const shouldShow = completedMatchesSinceAd >= INTERSTITIAL_EVERY_N_GAMES && (now - lastInterstitialAt >= INTERSTITIAL_COOLDOWN_MS);
+    if (!shouldShow) {
+      runNext();
+      return;
+    }
+    completedMatchesSinceAd = 0;
+    lastInterstitialAt = now;
+    pendingInterstitialCb = runNext;
+    // Safety guard so navigation never blocks if WebView callback drops
+    pendingInterstitialTimer = setTimeout(() => {
+      window.__onNativeInterstitialDone();
+    }, 1500);
+    try {
+      window.CrazySnowballAndroid.showInterstitialAd();
+    } catch {
+      window.__onNativeInterstitialDone();
+    }
+  }
+
+  function requestRewardedAd(onEarned) {
+    if (!hasNativeAds()) return;
+    pendingRewardCb = onEarned;
+    try {
+      window.CrazySnowballAndroid.showRewardedAd();
+    } catch {
+      pendingRewardCb = null;
+      toast(t('toastRewardNotReady'), 'warn');
+    }
+  }
+
   // ==================== TRILINGUAL UI APPLICATION ====================
   function applyLanguageUI(lang, persist = true) {
     I18N.setLang(lang, persist);
@@ -161,6 +260,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     refreshProfileUI();
+    refreshRewardBoostButton();
     if (!modalStageSelect.classList.contains('hidden')) {
       openStageSelectModal();
     }
@@ -612,8 +712,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ==================== SINGLE PLAYER 120-STAGE FLOW ====================
-  function startSingleStage(stage) {
+  function startSingleStage(stage, forceStarterBoost = false) {
     const safeStage = clampSelectedStage(stage);
+    const useStarterBoost = !!(forceStarterBoost || pendingStarterBoost);
+    pendingStarterBoost = false;
+    refreshRewardBoostButton();
+
     activeMode = 'SINGLE';
     currentSingleStage = safeStage;
     singleGameActive = true;
@@ -635,13 +739,15 @@ document.addEventListener('DOMContentLoaded', () => {
     window.SnowEngine.startMatch({
       mode: 'SINGLE',
       stage: currentSingleStage,
-      hostGender: profile.gender
+      hostGender: profile.gender,
+      starterBoost: useStarterBoost
     });
   }
 
   function handleSingleMatchEnd(outcome) {
     if (!singleGameActive) return;
     singleGameActive = false;
+    completedMatchesSinceAd++;
     window.SnowStorage.clearActiveGameSession();
 
     const prevRank = window.SnowStorage.getRankInfo(profile.highestStage, profile.cleared120);
@@ -695,7 +801,7 @@ document.addEventListener('DOMContentLoaded', () => {
       btnNext.textContent = t('btnNextStage', { stage: nextStage, char: nextCharName, cnt: nextTier.enemyCount });
       btnNext.onclick = () => {
         window.SnowAudio.click();
-        startSingleStage(nextStage);
+        maybeShowInterstitial(() => startSingleStage(nextStage));
       };
       buttons.push(btnNext);
     } else {
@@ -704,9 +810,24 @@ document.addEventListener('DOMContentLoaded', () => {
       btnRetry.textContent = t('btnRetryStage', { stage: currentSingleStage });
       btnRetry.onclick = () => {
         window.SnowAudio.click();
-        startSingleStage(currentSingleStage);
+        maybeShowInterstitial(() => startSingleStage(currentSingleStage));
       };
       buttons.push(btnRetry);
+
+      // Rewarded Ad Option (Android App): Watch ad to retry with 5s Invincible + 5s Unlimited Snowballs!
+      if (hasNativeAds()) {
+        const btnRewardRetry = document.createElement('button');
+        btnRewardRetry.className = 'btn-reward-gold';
+        btnRewardRetry.textContent = t('btnRewardBoostRetry');
+        btnRewardRetry.onclick = () => {
+          window.SnowAudio.click();
+          requestRewardedAd(() => {
+            completedMatchesSinceAd = 0; // Don't double-ad right after a rewarded ad!
+            startSingleStage(currentSingleStage, true);
+          });
+        };
+        buttons.push(btnRewardRetry);
+      }
     }
 
     const btnHome = document.createElement('button');
@@ -714,11 +835,13 @@ document.addEventListener('DOMContentLoaded', () => {
     btnHome.textContent = t('btnHome');
     btnHome.onclick = () => {
       window.SnowAudio.click();
-      closeAllModals();
-      activeMode = 'IDLE';
-      selectedStage = profile.highestStage;
-      refreshProfileUI();
-      showScreen('main');
+      maybeShowInterstitial(() => {
+        closeAllModals();
+        activeMode = 'IDLE';
+        selectedStage = profile.highestStage;
+        refreshProfileUI();
+        showScreen('main');
+      });
     };
     buttons.push(btnHome);
 
@@ -972,6 +1095,21 @@ document.addEventListener('DOMContentLoaded', () => {
     window.SnowAudio.click();
     modalGuide.classList.remove('hidden');
   });
+  if (btnMainRewardBoost) {
+    btnMainRewardBoost.addEventListener('click', () => {
+      window.SnowAudio.init();
+      window.SnowAudio.click();
+      if (pendingStarterBoost) {
+        toast(t('toastRewardEarned'), 'info');
+        return;
+      }
+      requestRewardedAd(() => {
+        pendingStarterBoost = true;
+        refreshRewardBoostButton();
+        toast(t('toastRewardEarned'), 'info');
+      });
+    });
+  }
   [btnCloseGuide, btnCloseGuideX].forEach((b) => {
     b.addEventListener('click', () => {
       window.SnowAudio.click();

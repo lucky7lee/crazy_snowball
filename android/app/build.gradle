@@ -5,6 +5,17 @@ plugins {
 def verCode = project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : 1
 def verName = project.hasProperty('versionName') ? project.property('versionName').toString() : "1.0.${verCode}"
 
+// Load Google AdMob IDs from android/app/admob.properties (defaults to Google Official Test IDs)
+def admobProps = new Properties()
+def admobFile = file("admob.properties")
+if (admobFile.exists()) {
+    admobFile.withInputStream { admobProps.load(it) }
+}
+def admobAppId = System.getenv("ADMOB_APP_ID") ?: admobProps.getProperty("ADMOB_APP_ID", "ca-app-pub-3940256099942544~3347511713")
+def admobBannerId = System.getenv("ADMOB_BANNER_ID") ?: admobProps.getProperty("ADMOB_BANNER_ID", "ca-app-pub-3940256099942544/9214589741")
+def admobInterstitialId = System.getenv("ADMOB_INTERSTITIAL_ID") ?: admobProps.getProperty("ADMOB_INTERSTITIAL_ID", "ca-app-pub-3940256099942544/1033173712")
+def admobRewardedId = System.getenv("ADMOB_REWARDED_ID") ?: admobProps.getProperty("ADMOB_REWARDED_ID", "ca-app-pub-3940256099942544/5224354917")
+
 android {
     namespace 'io.github.lucky7lee.crazysnowball'
     compileSdk 36
@@ -15,6 +26,13 @@ android {
         targetSdk 36
         versionCode verCode
         versionName verName
+
+        manifestPlaceholders = [
+            admobAppId: admobAppId
+        ]
+        buildConfigField "String", "ADMOB_BANNER_ID", "\"${admobBannerId}\""
+        buildConfigField "String", "ADMOB_INTERSTITIAL_ID", "\"${admobInterstitialId}\""
+        buildConfigField "String", "ADMOB_REWARDED_ID", "\"${admobRewardedId}\""
     }
 
     buildFeatures {
@@ -55,4 +73,7 @@ android {
 dependencies {
     // Permanent Google Play In-App Updates API (Immediate & Resumable Updates)
     implementation 'com.google.android.play:app-update:2.1.0'
+
+    // Google Mobile Ads SDK (AdMob Banner, Interstitial, Rewarded Ads)
+    implementation 'com.google.android.gms:play-services-ads:23.6.0'
 }

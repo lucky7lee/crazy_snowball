@@ -92,11 +92,13 @@
       <li><strong>기기 내부 저장 데이터 (LocalStorage):</strong> 게임 내 표시 닉네임, 선택한 캐릭터 성별, 언어 설정, 사운드 설정, 최고 달성 단계, 계급 마크 및 전적(승·패·무)은 오직 이용자의 기기 내부에만 저장됩니다. 앱 데이터 삭제 또는 앱 삭제 시 즉시 완전히 파기됩니다.</li>
       <li><strong>온라인 멀티플레이 일시 중계 데이터:</strong> 실시간 3:3 온라인 멀티플레이 이용 시 대기실 방 정보, 입력한 닉네임, 캐릭터 좌표 및 눈덩이 투척 액션 데이터가 암호화된 웹소켓(WSS/MQTT)을 통해 대결 상대와 실시간으로 일시 중계되며, 경기 종료 후 서버에 영구 저장되지 않습니다.</li>
       <li><strong>앱 업데이트 확인:</strong> 본 앱은 최신 버전 제공을 위해 Google Play 인앱 업데이트 API 및 공식 GitHub 버전 정보를 확인하며, 이 과정에서 개인식별정보를 수집하지 않습니다.</li>
+      <li><strong>광고 서비스 (Google AdMob):</strong> Android 앱에는 서비스 유지를 위해 Google AdMob 배너·전면·보상형 광고가 포함될 수 있습니다. Google AdMob은 광고 제공 및 성과 측정을 위해 기기의 광고 ID(AD_ID), 대략적인 위치/기기 정보, 광고 상호작용 데이터를 처리할 수 있으며, 자세한 내용은 <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google 개인정보처리방침</a> 및 <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener">Google 광고 정책</a>을 따릅니다. 이용자는 Android 기기의 [설정 &gt; Google &gt; 광고]에서 광고 ID를 재설정하거나 삭제할 수 있습니다.</li>
     </ul>
 
     <h2>2. 앱 권한 사용 안내</h2>
     <ul>
-      <li><code>android.permission.INTERNET</code> / <code>ACCESS_NETWORK_STATE</code>: 온라인 멀티플레이 실시간 통신 및 신규 버전 업데이트 확인을 위해서만 사용됩니다.</li>
+      <li><code>android.permission.INTERNET</code> / <code>ACCESS_NETWORK_STATE</code>: 온라인 멀티플레이 실시간 통신, Google AdMob 광고 표시 및 신규 버전 업데이트 확인을 위해 사용됩니다.</li>
+      <li><code>com.google.android.gms.permission.AD_ID</code>: Android 앱에서 Google AdMob 광고 제공을 위해 사용됩니다.</li>
     </ul>
 
     <h2>3. 제3자 제공 및 아동 보호</h2>
@@ -119,11 +121,13 @@
       <li><strong>Local Device Storage:</strong> Your display nickname, chosen character gender, language, sound preference, highest unlocked stage, rank emblem, and win/loss/draw stats are stored exclusively on your device via LocalStorage. Clearing app data or uninstalling the app permanently removes this data.</li>
       <li><strong>Ephemeral Online Multiplayer Data:</strong> When playing online 3v3 multiplayer, your temporary nickname and real-time gameplay state are transmitted over encrypted WebSocket (WSS) solely to synchronize the live match and are never stored permanently.</li>
       <li><strong>App Update Checks:</strong> The app uses Google Play In-App Updates and official version metadata to notify you of newer releases without collecting personal data.</li>
+      <li><strong>Advertising (Google AdMob):</strong> The Android app displays Google AdMob banner, interstitial, and rewarded ads. Google AdMob may process your device Advertising ID (AD_ID), device information, and ad interaction data in accordance with <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a>. You may reset or delete your Advertising ID anytime in Android Settings &gt; Google &gt; Ads.</li>
     </ul>
 
     <h2>2. Permissions</h2>
     <ul>
-      <li><code>INTERNET</code> and <code>ACCESS_NETWORK_STATE</code>: Used solely for online multiplayer synchronization and checking for app updates.</li>
+      <li><code>INTERNET</code> and <code>ACCESS_NETWORK_STATE</code>: Used for online multiplayer synchronization, displaying AdMob ads, and checking for app updates.</li>
+      <li><code>com.google.android.gms.permission.AD_ID</code>: Used by Google AdMob SDK for advertising delivery.</li>
     </ul>
 
     <h2>3. Children's Privacy &amp; Contact</h2>
@@ -136,7 +140,7 @@
     <ul>
       <li><strong>Sin registro ni datos personales:</strong> El Juego no solicita registro ni recopila nombre real, correo electrónico, teléfono ni ubicación en servidores propios.</li>
       <li><strong>Almacenamiento local:</strong> Tu apodo, personaje, idioma, nivel máximo y estadísticas se guardan únicamente en tu dispositivo y se eliminan al desinstalar la aplicación.</li>
-      <li><strong>Multijugador y actualizaciones:</strong> El acceso a Internet se utiliza únicamente para partidas multijugador en tiempo real (WSS) y para comprobar actualizaciones oficiales en Google Play.</li>
+      <li><strong>Multijugador, publicidad y actualizaciones:</strong> El acceso a Internet y el ID de publicidad (AD_ID) se utilizan para partidas multijugador en tiempo real (WSS), anuncios de Google AdMob (banner, intersticial y recompensado) y comprobación de actualizaciones en Google Play. Consulta la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Política de Privacidad de Google</a>.</li>
       <li><strong>Contacto:</strong> <a href="https://github.com/lucky7lee/crazy_snowball" target="_blank" rel="noopener">https://github.com/lucky7lee/crazy_snowball</a></li>
     </ul>
   </div>

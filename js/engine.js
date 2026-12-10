@@ -448,6 +448,18 @@ window.SnowEngine = (() => {
 
     chars.forEach(resolveCharObstacles);
 
+    // Rewarded Ad Starter Boost (Single mode only: 5s Invincible Shield + 5s Unlimited Snowball Throw!)
+    if (options.starterBoost && mode === 'SINGLE' && chars[0]) {
+      chars[0].invincibleTimer = ITEM_DURATION;
+      chars[0].rapidFireTimer = ITEM_DURATION;
+      const t = window.SnowI18N ? window.SnowI18N.t : (k) => k;
+      itemBannerText = t('bannerStarterBoost');
+      itemBannerTimer = 3.0;
+      spawnBurst(chars[0].x, chars[0].y, '#ffd700', 18);
+      spawnBurst(chars[0].x, chars[0].y, '#00e5ff', 14);
+      if (window.SnowAudio.itemPickup) window.SnowAudio.itemPickup();
+    }
+
     running = true;
     handleResize();
     emitHud();

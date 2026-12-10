@@ -39,42 +39,49 @@ window.SnowChars = (() => {
     { stage: 30, name: '눈의 여왕',       kind: 'human',   hair: '#e0f7ff', hairStyle: 'queen',    skin: '#fff1ed', coat: '#3a86ff', scarf: '#bde0fe', hat: 'crown',    cheek: '#ff85a1', accent: '#ffd43b' }
   ];
 
-  // Protagonist presets (Refined, Super Cute & High-Contrast Boy / Girl)
+  // Protagonist presets (Ultra-Cute, Pretty & Stylish Hero Boy / Girl)
   const PROTAGONISTS = {
     male: {
       name: '스노우 보이',
       kind: 'human',
-      hair: '#3b2b24',
-      hairHighlight: '#6b5247',
+      heroVariant: 'male',
+      hair: '#382720',
+      hairHighlight: '#7c5c4d',
       hairStyle: 'boy_cute',
-      skin: '#ffe5d8',
-      coat: '#1e88ff',
-      coatLight: '#63b3ff',
-      coatTrim: '#ffffff',
+      skin: '#ffe8dc',
+      coat: '#2584f5',
+      coatLight: '#68b8ff',
+      coatTrim: '#fffdf9',
       scarf: '#ff4d6d',
+      scarfStripe: '#fff0f3',
       hat: 'boy_beanie',
-      hatColor: '#1462cc',
+      hatColor: '#1a5ec9',
+      hatStripe: '#74c0fc',
       pomColor: '#ffffff',
-      cheek: '#ff8fa3',
-      eyeColor: '#183054',
+      cheek: '#ff8da3',
+      eyeColor: '#1b3864',
+      eyeGlow: '#6cc4ff',
       accent: '#ffd43b'
     },
     female: {
       name: '스노우 걸',
       kind: 'human',
-      hair: '#693c2c',
-      hairHighlight: '#9e6652',
+      heroVariant: 'female',
+      hair: '#6e3f2d',
+      hairHighlight: '#b87a60',
       hairStyle: 'girl_cute',
-      skin: '#ffede5',
-      coat: '#ff5c8a',
-      coatLight: '#ff96b5',
-      coatTrim: '#ffffff',
-      scarf: '#ffe066',
+      skin: '#ffefe8',
+      coat: '#ff5d8f',
+      coatLight: '#ff96b7',
+      coatTrim: '#fffaf7',
+      scarf: '#ffe57f',
+      scarfStripe: '#ffffff',
       hat: 'girl_earmuff',
       hatColor: '#ff85a8',
       pomColor: '#fff5f8',
-      cheek: '#ff7096',
-      eyeColor: '#3a1f36',
+      cheek: '#ff7b9c',
+      eyeColor: '#4a2348',
+      eyeGlow: '#ff9ebb',
       accent: '#ffd43b'
     }
   };
@@ -245,7 +252,8 @@ window.SnowChars = (() => {
 
     // ---- Cute Winter Boots ----
     const footSwing = Math.sin(walkPhase) * 3.8 * speedRatio;
-    ctx.fillStyle = '#334461';
+    const bootColor = spec.heroVariant === 'female' ? '#a63a62' : '#334461';
+    ctx.fillStyle = bootColor;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.3;
     ctx.beginPath();
@@ -256,14 +264,14 @@ window.SnowChars = (() => {
     ctx.ellipse(6.3, 17 - footSwing * 0.5, 5.2, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Little white boot cuffs
+    // Little fluffy white boot cuffs
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.ellipse(-6.3, 15.2 + footSwing * 0.5, 4.2, 1.8, 0, 0, Math.PI * 2);
-    ctx.ellipse(6.3, 15.2 - footSwing * 0.5, 4.2, 1.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(-6.3, 15.1 + footSwing * 0.5, 4.4, 2.0, 0, 0, Math.PI * 2);
+    ctx.ellipse(6.3, 15.1 - footSwing * 0.5, 4.4, 2.0, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // ---- Stylish Winter Parka / Body with Soft Shading ----
+    // ---- Stylish Winter Parka / Princess Coat with Soft Shading ----
     const coatColor = spec.coat || spec.body || '#4ea8de';
     const coatGrad = ctx.createLinearGradient(-12, 0, 12, 17);
     coatGrad.addColorStop(0, spec.coatLight || coatColor);
@@ -273,56 +281,107 @@ window.SnowChars = (() => {
     ctx.fillStyle = coatGrad;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.65;
-    ctx.beginPath();
-    ctx.roundRect(-13.2, -0.5, 26.4, 17.5, [9, 9, 10, 10]);
-    ctx.fill();
-    ctx.stroke();
+    if (spec.heroVariant === 'female') {
+      // Pretty flared A-line winter princess coat for Snow Girl!
+      ctx.beginPath();
+      ctx.moveTo(-11.5, 0);
+      ctx.lineTo(11.5, 0);
+      ctx.quadraticCurveTo(15.2, 10, 15.6, 16.6);
+      ctx.quadraticCurveTo(0, 18.6, -15.6, 16.6);
+      ctx.quadraticCurveTo(-15.2, 10, -11.5, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
 
-    // Soft top highlight on coat shoulder
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.beginPath();
-    ctx.roundRect(-10.5, 1.2, 21, 4.5, 3);
-    ctx.fill();
+      // Plush ivory fur hem + cozy scalloped fur capelet
+      ctx.fillStyle = spec.coatTrim || '#fffaf7';
+      ctx.beginPath();
+      ctx.roundRect(-14.6, 12.6, 29.2, 4.6, 2.5);
+      ctx.fill();
 
-    // Fluffy white fur hem trim
-    ctx.fillStyle = spec.coatTrim || spec.belly || '#ffffff';
-    ctx.beginPath();
-    ctx.roundRect(-12.2, 12.2, 24.4, 4.8, 3);
-    ctx.fill();
+      // Cute golden heart-clasp buttons
+      ctx.fillStyle = '#ffd43b';
+      ctx.beginPath();
+      ctx.arc(0, 5.4, 2.1, 0, Math.PI * 2);
+      ctx.arc(0, 9.8, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.roundRect(-13.4, -0.5, 26.8, 17.6, [9, 9, 10, 10]);
+      ctx.fill();
+      ctx.stroke();
 
-    // Coat center seam & glossy buttons
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.moveTo(0, 2);
-    ctx.lineTo(0, 12);
-    ctx.stroke();
+      // Soft top highlight on coat shoulder
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+      ctx.beginPath();
+      ctx.roundRect(-10.5, 1.2, 21, 4.5, 3);
+      ctx.fill();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 5.2, 1.7, 0, Math.PI * 2);
-    ctx.arc(0, 9.6, 1.7, 0, Math.PI * 2);
-    ctx.fill();
+      // Fluffy white fur hem trim
+      ctx.fillStyle = spec.coatTrim || spec.belly || '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(-12.2, 12.2, 24.4, 4.8, 3);
+      ctx.fill();
 
-    // ---- Cozy Fluttering Scarf ----
+      if (spec.heroVariant === 'male') {
+        // Stylish sporty puffer jacket details + golden star chest patch for Snow Boy!
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 1.5); ctx.lineTo(0, 12);
+        ctx.moveTo(-11.5, 7.2); ctx.lineTo(-2.5, 7.2);
+        ctx.moveTo(2.5, 7.2); ctx.lineTo(11.5, 7.2);
+        ctx.stroke();
+        // Cute pocket patch
+        ctx.fillStyle = '#ffd43b';
+        ctx.beginPath();
+        ctx.arc(-6.5, 4.6, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(0, 2); ctx.lineTo(0, 12);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 5.2, 1.7, 0, Math.PI * 2);
+      ctx.arc(0, 9.6, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // ---- Cozy Fluttering Scarf (with stylish knit stripes for Heroes!) ----
     if (spec.scarf) {
       const flutter = Math.sin(walkPhase * 1.2 + now * 0.005) * (0.12 + speedRatio * 0.22) - lean * 1.4;
       ctx.fillStyle = spec.scarf;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.35;
       ctx.beginPath();
-      ctx.roundRect(-11.8, -2.8, 23.6, 5.8, 3.2);
+      ctx.roundRect(-12, -2.9, 24, 6.0, 3.2);
       ctx.fill();
       ctx.stroke();
+
+      if (spec.scarfStripe) {
+        ctx.fillStyle = spec.scarfStripe;
+        ctx.fillRect(-7, -2.2, 2.2, 4.6);
+        ctx.fillRect(1.5, -2.2, 2.2, 4.6);
+      }
 
       // Fluttering tail
       ctx.save();
       ctx.translate(6.8, 1.6);
       ctx.rotate(flutter);
+      ctx.fillStyle = spec.scarf;
       ctx.beginPath();
-      ctx.roundRect(-2.6, 0, 5.4, 9.2, 2.6);
+      ctx.roundRect(-2.6, 0, 5.5, 9.4, 2.6);
       ctx.fill();
       ctx.stroke();
+      if (spec.scarfStripe) {
+        ctx.fillStyle = spec.scarfStripe;
+        ctx.fillRect(-2.1, 5.2, 4.4, 1.8);
+      }
       ctx.restore();
     }
 
@@ -448,15 +507,22 @@ window.SnowChars = (() => {
     ctx.restore();
   }
 
-  function drawCuteFace(ctx, cheekColor, eyeColor, isDizzy, beakColor = null, noseColor = null) {
-    // Soft rosy cheeks
+  function drawCuteFace(ctx, cheekColor, eyeColor, isDizzy, beakColor = null, noseColor = null, eyeGlow = null, isFemaleHero = false) {
+    // Soft rosy cheeks with tiny anime highlight dot for extra cuteness!
     ctx.save();
     ctx.fillStyle = cheekColor || '#ff8fab';
     ctx.globalAlpha *= 0.62;
     ctx.beginPath();
-    ctx.ellipse(-8.2, 3.6, 3.5, 2.2, 0, 0, Math.PI * 2);
-    ctx.ellipse(8.2, 3.6, 3.5, 2.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(-8.3, 3.8, 3.6, 2.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(8.3, 3.8, 3.6, 2.2, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (isFemaleHero) {
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath();
+      ctx.arc(-9.2, 3.3, 0.85, 0, Math.PI * 2);
+      ctx.arc(7.4, 3.3, 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
 
     if (isDizzy) {
@@ -481,20 +547,26 @@ window.SnowChars = (() => {
     [-5.5, 5.5].forEach((ex) => {
       ctx.fillStyle = eyeColor || '#1e2c44';
       ctx.beginPath();
-      ctx.ellipse(ex, 0.2, 2.75, 3.25, 0, 0, Math.PI * 2);
+      ctx.ellipse(ex, 0.2, isFemaleHero ? 2.95 : 2.8, isFemaleHero ? 3.45 : 3.25, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Lower iris glow
-      ctx.fillStyle = 'rgba(130, 195, 255, 0.35)';
+      // Colorful lower iris glow
+      ctx.fillStyle = eyeGlow || 'rgba(130, 195, 255, 0.42)';
+      ctx.save();
+      ctx.globalAlpha *= 0.55;
       ctx.beginPath();
-      ctx.ellipse(ex, 1.7, 1.7, 1.0, 0, 0, Math.PI * 2);
+      ctx.ellipse(ex, 1.8, 1.85, 1.15, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
 
-      // Big twin white sparkle highlights
+      // Twin / triple white starlight sparkles!
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(ex - 0.95, -1.05, 1.2, 0, Math.PI * 2);
-      ctx.arc(ex + 0.95, 1.15, 0.55, 0, Math.PI * 2);
+      ctx.arc(ex - 0.95, -1.1, 1.28, 0, Math.PI * 2);
+      ctx.arc(ex + 1.0, 1.25, 0.6, 0, Math.PI * 2);
+      if (isFemaleHero) {
+        ctx.arc(ex + 0.85, -1.5, 0.48, 0, Math.PI * 2);
+      }
       ctx.fill();
     });
 
@@ -522,11 +594,11 @@ window.SnowChars = (() => {
       ctx.arc(1.8, 4.5, 1.8, 0.15, Math.PI - 0.15);
       ctx.stroke();
     } else {
-      ctx.strokeStyle = '#d95d79';
+      ctx.strokeStyle = isFemaleHero ? '#e05780' : '#d95d79';
       ctx.lineWidth = 1.65;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(0, 3.5, 2.65, 0.18, Math.PI - 0.18);
+      ctx.arc(0, 3.6, 2.65, 0.18, Math.PI - 0.18);
       ctx.stroke();
     }
   }
@@ -534,20 +606,49 @@ window.SnowChars = (() => {
   function drawHumanHead(ctx, spec, isDizzy) {
     const hair = spec.hair || '#4a352a';
     const style = spec.hairStyle || 'short';
+    const isFemaleHero = spec.heroVariant === 'female';
+    const isMaleHero = spec.heroVariant === 'male';
 
     ctx.fillStyle = hair;
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.55;
 
     // Back hair
-    if (style === 'girl_cute' || style === 'pigtails') {
+    if (style === 'girl_cute') {
+      // Gorgeous layered wavy twin-tails + soft back hair + pastel satin bows with pearls!
+      ctx.beginPath();
+      ctx.roundRect(-14.5, -8, 29, 18.5, 11);
+      ctx.fill();
+      ctx.stroke();
+
+      // Fluffy bouncy twin pigtails
+      ctx.beginPath();
+      ctx.ellipse(-15.8, 3.5, 5.8, 9.6, 0.24, 0, Math.PI * 2);
+      ctx.ellipse(15.8, 3.5, 5.8, 9.6, -0.24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Satin hair bows with golden pearl centers!
+      [-13.8, 13.8].forEach((bx, idx) => {
+        const s = idx === 0 ? -1 : 1;
+        ctx.fillStyle = '#ff5d8f';
+        ctx.beginPath();
+        ctx.ellipse(bx - 2.2 * s, -4.4, 3.2, 2.0, 0.3 * s, 0, Math.PI * 2);
+        ctx.ellipse(bx + 2.2 * s, -3.2, 3.2, 2.0, -0.3 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff3b0';
+        ctx.beginPath();
+        ctx.arc(bx, -3.8, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.fillStyle = hair;
+    } else if (style === 'pigtails') {
       ctx.beginPath();
       ctx.ellipse(-15, 2.5, 5.6, 8.8, 0.25, 0, Math.PI * 2);
       ctx.ellipse(15, 2.5, 5.6, 8.8, -0.25, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Cute twin hair ties
       ctx.fillStyle = spec.accent || '#ff758f';
       ctx.beginPath();
       ctx.arc(-13.5, -3.8, 3.1, 0, Math.PI * 2);
@@ -564,16 +665,23 @@ window.SnowChars = (() => {
       ctx.roundRect(-15, -10, 30, 19.5, 12);
       ctx.fill();
       ctx.stroke();
+    } else if (style === 'boy_cute') {
+      // Cute fluffy side hair volume for Snow Boy
+      ctx.beginPath();
+      ctx.ellipse(-12.5, -1, 3.8, 6.5, 0.15, 0, Math.PI * 2);
+      ctx.ellipse(12.5, -1, 3.8, 6.5, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
 
     // Soft shaded face
     const skinGrad = ctx.createRadialGradient(-3, -4, 2, 0, 0, 14);
-    skinGrad.addColorStop(0, '#fff4ee');
+    skinGrad.addColorStop(0, '#fff7f2');
     skinGrad.addColorStop(0.7, spec.skin || '#ffe5d9');
-    skinGrad.addColorStop(1, '#f7cfc0');
+    skinGrad.addColorStop(1, '#f6cfc0');
     ctx.fillStyle = skinGrad;
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.65;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(0, 0, 13.6, 0, Math.PI * 2);
     ctx.fill();
@@ -583,7 +691,14 @@ window.SnowChars = (() => {
     ctx.fillStyle = hair;
     ctx.beginPath();
     ctx.arc(0, -2.5, 13.9, Math.PI * 1.03, Math.PI * 1.97);
-    if (style === 'spiky' || style === 'boy_cute') {
+    if (style === 'boy_cute') {
+      // Stylish soft anime boy layered fringe!
+      ctx.lineTo(12.2, -1.2);
+      ctx.quadraticCurveTo(9.5, -6.2, 6.4, -2.2);
+      ctx.quadraticCurveTo(3.5, -6.8, 0.5, -2.0);
+      ctx.quadraticCurveTo(-2.5, -7.2, -5.8, -2.5);
+      ctx.quadraticCurveTo(-9.5, -6.2, -12.4, -1.2);
+    } else if (style === 'spiky') {
       ctx.lineTo(11.2, -2.8);
       ctx.lineTo(7, -7);
       ctx.lineTo(3, -3.2);
@@ -591,6 +706,13 @@ window.SnowChars = (() => {
       ctx.lineTo(-4, -3.2);
       ctx.lineTo(-9, -6.5);
       ctx.lineTo(-13.2, -2.5);
+    } else if (style === 'girl_cute') {
+      // Soft wispy curved side-framing bangs for Snow Girl!
+      ctx.quadraticCurveTo(11, -1, 8.8, -4.6);
+      ctx.quadraticCurveTo(5.2, -2.2, 2.2, -5.6);
+      ctx.quadraticCurveTo(-0.5, -2.0, -3.8, -5.6);
+      ctx.quadraticCurveTo(-7.2, -2.2, -10.5, -4.4);
+      ctx.quadraticCurveTo(-12.5, -1.5, -13.5, -2.2);
     } else {
       ctx.quadraticCurveTo(7, -4.4, 3, -6.4);
       ctx.quadraticCurveTo(0, -3.4, -4, -6.2);
@@ -600,25 +722,50 @@ window.SnowChars = (() => {
     ctx.fill();
     ctx.stroke();
 
-    // Subtle glossy hair highlight arc
-    ctx.strokeStyle = spec.hairHighlight || 'rgba(255, 255, 255, 0.25)';
+    // Cute side face-framing strands for Snow Girl
+    if (isFemaleHero) {
+      ctx.fillStyle = hair;
+      ctx.beginPath();
+      ctx.ellipse(-12.4, 3.2, 2.2, 5.4, 0.14, 0, Math.PI * 2);
+      ctx.ellipse(12.4, 3.2, 2.2, 5.4, -0.14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Glossy anime hair halo highlight
+    ctx.strokeStyle = spec.hairHighlight || 'rgba(255, 255, 255, 0.28)';
     ctx.lineWidth = 2.2;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(0, -2.8, 10.6, Math.PI * 1.24, Math.PI * 1.48);
+    ctx.arc(0, -2.8, 10.6, Math.PI * 1.22, Math.PI * 1.48);
     ctx.stroke();
-
-    // Cute eyelashes for feminine styles
-    if (style === 'girl_cute' || style === 'pigtails' || style === 'long' || style === 'queen' || style === 'bob') {
-      ctx.strokeStyle = '#2b1d2e';
-      ctx.lineWidth = 1.3;
+    if (isFemaleHero) {
       ctx.beginPath();
-      ctx.moveTo(-8.5, -1.8); ctx.lineTo(-7.1, -0.9);
-      ctx.moveTo(8.5, -1.8);  ctx.lineTo(7.1, -0.9);
+      ctx.arc(0, -2.8, 10.6, Math.PI * 1.56, Math.PI * 1.74);
       ctx.stroke();
     }
 
-    drawCuteFace(ctx, spec.cheek, spec.eyeColor || '#1e2c44', isDizzy);
+    // Cute eyebrows for Male Hero & Eyelashes for Female Hero/Girls
+    if (isMaleHero && !isDizzy) {
+      ctx.strokeStyle = hair;
+      ctx.lineWidth = 1.45;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-7.8, -4.2); ctx.lineTo(-3.6, -4.7);
+      ctx.moveTo(3.6, -4.7);  ctx.lineTo(7.8, -4.2);
+      ctx.stroke();
+    } else if (style === 'girl_cute' || style === 'pigtails' || style === 'long' || style === 'queen' || style === 'bob') {
+      ctx.strokeStyle = '#2e182e';
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-8.8, -2.1); ctx.lineTo(-7.2, -1.0);
+      ctx.moveTo(-8.2, -3.2); ctx.lineTo(-6.9, -2.2);
+      ctx.moveTo(8.8, -2.1);  ctx.lineTo(7.2, -1.0);
+      ctx.moveTo(8.2, -3.2);  ctx.lineTo(6.9, -2.2);
+      ctx.stroke();
+    }
+
+    drawCuteFace(ctx, spec.cheek, spec.eyeColor || '#1e2c44', isDizzy, null, null, spec.eyeGlow, isFemaleHero);
   }
 
   function drawAnimalHead(ctx, spec, isDizzy) {
@@ -771,42 +918,78 @@ window.SnowChars = (() => {
       const col = spec.hatColor || spec.coat || '#2b8eff';
       ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.arc(0, -7, 13.6, Math.PI, 0);
+      ctx.arc(0, -7, 13.7, Math.PI, 0);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Ribbed cuff
+      // Stylish accent knit band for Snow Boy
+      if (spec.hatStripe) {
+        ctx.fillStyle = spec.hatStripe;
+        ctx.beginPath();
+        ctx.roundRect(-12.2, -13.5, 24.4, 3.2, 1.6);
+        ctx.fill();
+      }
+      // Ribbed cuff with knit lines
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.roundRect(-14.4, -10.5, 28.8, 4.9, 2.5);
+      ctx.roundRect(-14.6, -10.5, 29.2, 5.1, 2.5);
       ctx.fill();
       ctx.stroke();
-      // Fluffy pom-pom
+      ctx.strokeStyle = '#c8dff5';
+      ctx.lineWidth = 1;
+      for (let rx = -10; rx <= 10; rx += 5) {
+        ctx.beginPath();
+        ctx.moveTo(rx, -10); ctx.lineTo(rx, -6);
+        ctx.stroke();
+      }
+      // Cute golden star emblem on cuff for Male Hero
+      if (spec.heroVariant === 'male') {
+        ctx.fillStyle = '#ffd43b';
+        ctx.beginPath();
+        ctx.arc(7.5, -8.0, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Extra fluffy pom-pom
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
       ctx.fillStyle = spec.pomColor || '#ffffff';
       ctx.beginPath();
-      ctx.arc(0, -21.2, 4.4, 0, Math.PI * 2);
+      ctx.arc(0, -21.5, 4.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     } else if (hat === 'girl_earmuff' || hat === 'earmuff') {
       const col = spec.hatColor || '#ff9ebb';
       ctx.strokeStyle = col;
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = 3.4;
       ctx.beginPath();
-      ctx.arc(0, -1, 14.6, Math.PI * 1.06, Math.PI * 1.94);
+      ctx.arc(0, -1, 14.8, Math.PI * 1.06, Math.PI * 1.94);
       ctx.stroke();
-      ctx.fillStyle = spec.pomColor || '#fff0f5';
-      ctx.strokeStyle = '#d6688c';
+      // Plush cloud-fluffy earmuffs
+      ctx.fillStyle = spec.pomColor || '#fff5f8';
+      ctx.strokeStyle = '#e06b95';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(-14.6, 0, 5.3, 0, Math.PI * 2);
-      ctx.arc(14.6, 0, 5.3, 0, Math.PI * 2);
+      ctx.arc(-14.8, 0, 5.5, 0, Math.PI * 2);
+      ctx.arc(14.8, 0, 5.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#ff4d7d';
+      // Cute stylish twin-ribbon bow + crystal pearl on top!
+      ctx.fillStyle = '#ff4d84';
+      ctx.strokeStyle = '#a8224f';
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.ellipse(-3.2, -15, 3.8, 2.3, -0.25, 0, Math.PI * 2);
-      ctx.ellipse(3.2, -15, 3.8, 2.3, 0.25, 0, Math.PI * 2);
+      ctx.ellipse(-4.0, -15.4, 4.4, 2.7, -0.22, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(4.0, -15.4, 4.4, 2.7, 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff3b0';
+      ctx.beginPath();
+      ctx.arc(0, -15.2, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     } else if (hat === 'santa') {
       ctx.fillStyle = '#e63946';
       ctx.beginPath();

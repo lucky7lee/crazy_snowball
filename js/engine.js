@@ -17,7 +17,7 @@ window.SnowEngine = (() => {
   const SNOWBALL_RADIUS = 9;
   const ITEM_RADIUS = 19;
   const ITEM_DROP_CHANCE = 0.30; // ~30% of matches spawn 1~2 random items
-  const ITEM_DURATION = 10.0;    // 10 seconds invincible or unlimited throw
+  const ITEM_DURATION = 5.0;     // 5 seconds invincible or unlimited throw
   const PLAYER_SPEED = 240;
   const PLAYER_PACK_TIME = 0.50;
   const PLAYER_THROW_SPEED = 580;
@@ -144,27 +144,34 @@ window.SnowEngine = (() => {
   }
 
   /**
-   * Single-mode Allied AI config: intentionally 2~3 stages lower than Enemy AI
-   * so allied AIs provide lively support while Enemy AIs stay 2~3 tiers sharper!
+   * Single-mode Allied AI config: ALWAYS strictly 3 stages lower than Enemy AI
+   * across all 120 stages (with proportional 3-stage equivalent offset on Stages 1~3).
    */
   function getSingleAllyAiConfig(stage) {
     const s = toBaseStage(stage);
-    const stageDrop = s <= 15 ? 2 : 3;
+    const stageDrop = 3;
     const lowerStage = Math.max(1, s - stageDrop);
     const base = getAiConfig(lowerStage);
     const clampedShortfall = Math.max(0, stageDrop - (s - lowerStage));
+    if (clampedShortfall === 0) {
+      return {
+        ...base,
+        effectiveStage: lowerStage,
+        stageDrop
+      };
+    }
     const clampScale = 1 - clampedShortfall * 0.055;
     return {
       ...base,
-      effectiveStage: Math.max(1, s - stageDrop),
+      effectiveStage: s - stageDrop,
       stageDrop,
-      moveSpeed: base.moveSpeed * clampScale * 0.96,
-      packTime: base.packTime * (1.06 + clampedShortfall * 0.06),
-      throwSpeed: base.throwSpeed * clampScale * 0.96,
-      dodgeSkill: Math.max(0.06, base.dodgeSkill * (0.78 - clampedShortfall * 0.05)),
-      coverSkill: base.coverSkill * 0.80,
-      aimSpread: Math.min(0.42, base.aimSpread * (1.10 + clampedShortfall * 0.06)),
-      postThrowCooldown: base.postThrowCooldown * (1.08 + clampedShortfall * 0.05)
+      moveSpeed: base.moveSpeed * clampScale,
+      packTime: base.packTime * (1 + clampedShortfall * 0.065),
+      throwSpeed: base.throwSpeed * clampScale,
+      dodgeSkill: Math.max(0.05, base.dodgeSkill - clampedShortfall * 0.028),
+      coverSkill: Math.max(0.05, base.coverSkill - clampedShortfall * 0.025),
+      aimSpread: Math.min(0.42, base.aimSpread + clampedShortfall * 0.02),
+      postThrowCooldown: base.postThrowCooldown * (1 + clampedShortfall * 0.06)
     };
   }
 
@@ -2215,7 +2222,7 @@ window.SnowEngine = (() => {
 
   function drawInvincibleAura(ctx, x, y, timeRem) {
     const now = Date.now();
-    const blink = timeRem < 2.2 && Math.floor(now / 120) % 2 === 0 ? 0.45 : 1;
+    const blink = timeRem < 1.5 && Math.floor(now / 120) % 2 === 0 ? 0.45 : 1;
     ctx.save();
     ctx.globalAlpha = blink;
     // Shimmering Golden Shield Bubble
@@ -2255,7 +2262,7 @@ window.SnowEngine = (() => {
 
   function drawRapidFireAura(ctx, x, y, timeRem, stackAboveInv = false) {
     const now = Date.now();
-    const blink = timeRem < 2.2 && Math.floor(now / 120) % 2 === 0 ? 0.45 : 1;
+    const blink = timeRem < 1.5 && Math.floor(now / 120) % 2 === 0 ? 0.45 : 1;
     ctx.save();
     ctx.globalAlpha = blink;
     // Electric Cyan-Blue Dashed Turbo Ring

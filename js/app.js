@@ -1071,6 +1071,53 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 450);
   }
 
+  // Android Hardware Back Button Bridge (called by MainActivity.java)
+  window.handleAndroidBack = () => {
+    if (!modalStageSelect.classList.contains('hidden')) {
+      modalStageSelect.classList.add('hidden');
+      return true;
+    }
+    if (!modalCreateRoom.classList.contains('hidden')) {
+      modalCreateRoom.classList.add('hidden');
+      return true;
+    }
+    if (!modalGuide.classList.contains('hidden')) {
+      modalGuide.classList.add('hidden');
+      return true;
+    }
+    if (!modalWaitingRoom.classList.contains('hidden')) {
+      window.SnowMulti.leaveWaitingRoomByUser();
+      return true;
+    }
+    if (!modalResult.classList.contains('hidden')) {
+      closeAllModals();
+      window.SnowEngine.stop();
+      if (activeMode === 'MULTI') {
+        showScreen('lobby');
+      } else {
+        activeMode = 'IDLE';
+        showScreen('main');
+      }
+      return true;
+    }
+    if (screenChampion.classList.contains('active')) {
+      if (!championActions.classList.contains('hidden')) {
+        btnChampionHome.click();
+      }
+      return true;
+    }
+    if (screenGame.classList.contains('active')) {
+      btnGameExit.click();
+      return true;
+    }
+    if (screenLobby.classList.contains('active')) {
+      btnLobbyBack.click();
+      return true;
+    }
+    // On Main Screen with no modal open -> let native double-back exit handle it
+    return false;
+  };
+
   renderGenderMiniPreviews();
   startHeroShowcaseAnimation();
   startBackgroundSnow();

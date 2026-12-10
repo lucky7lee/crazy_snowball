@@ -2,9 +2,18 @@
 
 귀엽고 세련된 겨울 캐릭터들과 함께 즐기는 실시간 **3:3 눈싸움 서바이벌 게임**입니다!
 
-## 🌐 온라인 플레이 링크
-- **플레이 URL:** [https://lucky7lee.github.io/crazy_snowball/](https://lucky7lee.github.io/crazy_snowball/)
+## 🌐 온라인 플레이 & 앱 다운로드
+- **웹 플레이 URL:** [https://lucky7lee.github.io/crazy_snowball/](https://lucky7lee.github.io/crazy_snowball/)
+- **Android APK / AAB 릴리즈:** [https://github.com/lucky7lee/crazy_snowball/releases/tag/latest-apk](https://github.com/lucky7lee/crazy_snowball/releases/tag/latest-apk)
+- **개인정보처리방침 (Play Console용):** [https://lucky7lee.github.io/crazy_snowball/privacy.html](https://lucky7lee.github.io/crazy_snowball/privacy.html)
 - **GitHub 저장소:** [https://github.com/lucky7lee/crazy_snowball](https://github.com/lucky7lee/crazy_snowball)
+- **Android 패키지 ID:** `io.github.lucky7lee.crazysnowball`
+
+## 🔄 영구 자동 업데이트 시스템 (Android 앱)
+- 앱 실행 시마다 자동으로 최신 버전을 확인하여 새 업데이트가 있으면 즉시 업데이트 화면으로 연결됩니다.
+  1. **Google Play 인앱 업데이트(Immediate Update API):** 플레이 스토어 배포 버전에서 신규 버전 감지 시 앱 내에서 곧바로 필수 업데이트 진행
+  2. **자동 버전 체크(`version.json`):** APK 직접 설치 버전 및 스토어 폴백 시에도 최신 버전을 자동 감지해 스토어/다운로드 페이지로 안내
+- 향후 코드를 수정해 `main` 브랜치에 푸시할 때마다 GitHub Actions가 자동으로 버전 번호(`versionCode`)를 올리고 서명된 APK/AAB를 빌드하며 `version.json`을 자동 갱신합니다.
 
 ## 🎮 주요 특징
 1. **메인 화면 & 다국어(한글/ENG/ESP) & 캐릭터 선택 & 4티어 계급 마크**

@@ -1,0 +1,24 @@
+{
+  "name": "크레이지 스노우볼 (Crazy Snowball)",
+  "short_name": "Crazy Snowball",
+  "description": "3:3 실시간 눈싸움 서바이벌 · 120단계 챌린지 & 온라인 멀티대전",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#cfeaff",
+  "theme_color": "#2d9cff",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

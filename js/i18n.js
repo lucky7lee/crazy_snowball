@@ -10,6 +10,14 @@ window.SnowI18N = (() => {
   const SUPPORTED = ['ko', 'en', 'es'];
 
   function detectDeviceLang() {
+    try {
+      if (window.CrazySnowballAndroid && typeof window.CrazySnowballAndroid.getDeviceLanguage === 'function') {
+        const nativeLang = String(window.CrazySnowballAndroid.getDeviceLanguage() || '').toLowerCase();
+        if (nativeLang.startsWith('ko')) return 'ko';
+        if (nativeLang.startsWith('es')) return 'es';
+        if (nativeLang.startsWith('en')) return 'en';
+      }
+    } catch { /* ignore */ }
     const langs = Array.isArray(navigator.languages) && navigator.languages.length
       ? navigator.languages
       : [navigator.language || navigator.userLanguage || 'en'];
@@ -585,10 +593,19 @@ window.SnowI18N = (() => {
     return currentLang;
   }
 
+  function syncNativeLang(lang) {
+    try {
+      if (window.CrazySnowballAndroid && typeof window.CrazySnowballAndroid.setAppLanguage === 'function') {
+        window.CrazySnowballAndroid.setAppLanguage(lang);
+      }
+    } catch { /* ignore */ }
+  }
+
   function setLang(lang, persist = true) {
     if (!SUPPORTED.includes(lang)) return;
     currentLang = lang;
     document.documentElement.lang = lang;
+    syncNativeLang(lang);
     if (persist) {
       try { localStorage.setItem(LANG_KEY, lang); } catch { /* ignore */ }
     }
@@ -623,8 +640,9 @@ window.SnowI18N = (() => {
     return t(`tierShort${Math.max(1, Math.min(4, tier))}`);
   }
 
-  // Apply initial <html lang="">
+  // Apply initial <html lang=""> and sync native Android bridge
   document.documentElement.lang = currentLang;
+  syncNativeLang(currentLang);
 
   return {
     getLang,

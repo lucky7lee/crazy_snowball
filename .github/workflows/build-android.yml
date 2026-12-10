@@ -1,0 +1,145 @@
+name: Build Android APK & Google Play AAB
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths-ignore:
+      - 'README.md'
+      - 'version.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Signed APK & Play Store AAB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 2. Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: 3. Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: 4. Accept Android SDK Licenses & Prepare SDK 36
+        run: |
+          if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null 2>&1 || true
+          fi
+
+      - name: 5. Sync Latest Web Game Assets into Android Project
+        run: |
+          rm -rf android/app/src/main/assets
+          mkdir -p android/app/src/main/assets/css android/app/src/main/assets/js
+          cp index.html privacy.html manifest.json version.json icon-192.png icon-512.png android/app/src/main/assets/
+          cp css/style.css android/app/src/main/assets/css/
+          cp js/*.js android/app/src/main/assets/js/
+
+      - name: 6. Prepare Persistent Release Signing Keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          KEYSTORE_PATH="android/app/release-key.jks"
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "Using persistent RELEASE_KEYSTORE_BASE64 from GitHub Secrets..."
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          elif [ -f "$KEYSTORE_PATH" ]; then
+            echo "Using existing release-key.jks..."
+          else
+            echo "Generating new release-key.jks for APK & Google Play AAB signing..."
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias crazysnowball \
+              -storepass crazysnowball2026 \
+              -keypass crazysnowball2026 \
+              -dname "CN=Crazy Snowball, OU=Game, O=Lucky7Lee, L=Seoul, S=Seoul, C=KR"
+          fi
+
+      - name: 7. Build Signed Release APK & Google Play AAB
+        working-directory: android
+        run: |
+          gradle assembleRelease bundleRelease \
+            -PversionCode=${{ github.run_number }} \
+            -PversionName=1.0.${{ github.run_number }} \
+            --no-daemon --stacktrace
+
+      - name: 8. Collect Release Output Files
+        run: |
+          mkdir -p dist_output
+          cp android/app/build/outputs/apk/release/app-release.apk dist_output/CrazySnowball-release.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab dist_output/CrazySnowball-playstore.aab
+          cp playstore-icon-512.png dist_output/playstore-icon-512.png
+          cp playstore-feature-graphic.png dist_output/playstore-feature-graphic.png
+          cp android/app/release-key.jks dist_output/release-key.jks
+
+      - name: 9. Update version.json on Main for Automatic Update Checks
+        run: |
+          cat > version.json <<EOF
+          {
+            "versionCode": ${{ github.run_number }},
+            "versionName": "1.0.${{ github.run_number }}",
+            "packageId": "io.github.lucky7lee.crazysnowball",
+            "playStoreUrl": "https://play.google.com/store/apps/details?id=io.github.lucky7lee.crazysnowball",
+            "releaseUrl": "https://github.com/lucky7lee/crazy_snowball/releases/tag/latest-apk",
+            "apkUrl": "https://github.com/lucky7lee/crazy_snowball/releases/download/latest-apk/CrazySnowball-release.apk"
+          }
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet version.json; then
+            git add version.json
+            git commit -m "chore: update version.json to v1.0.${{ github.run_number }}"
+            git push origin HEAD:${{ github.ref_name }} || true
+          fi
+
+      - name: 10. Upload Build Artifacts (APK + AAB + Play Store Graphics + Keystore)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CrazySnowball-Android-v1.0.${{ github.run_number }}
+          path: |
+            dist_output/CrazySnowball-release.apk
+            dist_output/CrazySnowball-playstore.aab
+            dist_output/playstore-icon-512.png
+            dist_output/playstore-feature-graphic.png
+            dist_output/release-key.jks
+          if-no-files-found: error
+
+      - name: 11. Publish / Update GitHub Release for Direct Smartphone Download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: "❄️ 크레이지 스노우볼 (Crazy Snowball) Android APK & Google Play AAB (v1.0.${{ github.run_number }})"
+          body: |
+            ### 📱 안드로이드 스마트폰 설치 파일 (APK)
+            * **`CrazySnowball-release.apk`**: 스마트폰에 직접 다운로드하여 설치·실행할 수 있는 서명된 정식 APK 파일입니다.
+
+            ### 🏪 Google Play 콘솔(비공개 테스트 / 정식 출시) 업로드 파일
+            * **`CrazySnowball-playstore.aab`**: Google Play Console에 업로드하는 정식 Android App Bundle 파일입니다 (`targetSdk 36`, 영구 자동 업데이트 시스템 내장).
+            * **`playstore-icon-512.png`**: Google Play 스토어용 512×512 고해상도 앱 아이콘
+            * **`playstore-feature-graphic.png`**: Google Play 스토어용 1024×500 그래픽 이미지
+            * **개인정보처리방침 URL**: `https://lucky7lee.github.io/crazy_snowball/privacy.html`
+            * **패키지명 (Application ID)**: `io.github.lucky7lee.crazysnowball`
+          files: |
+            dist_output/CrazySnowball-release.apk
+            dist_output/CrazySnowball-playstore.aab
+            dist_output/playstore-icon-512.png
+            dist_output/playstore-feature-graphic.png
+        continue-on-error: true

@@ -1346,21 +1346,6 @@ window.SnowEngine = (() => {
       return;
     }
 
-    // 0. Grab nearby landed power-up item on own side (Multi mode only; in Single mode items are player-exclusive!)
-    if (mode !== 'SINGLE') {
-      const sideItem = items.find((it) => it.side === ch.team && it.fallOffset <= 4);
-      if (sideItem) {
-        const localHero = getMyChar();
-        const heroOnSameSide = localHero && localHero.alive && localHero.team === ch.team;
-        const allowAiGrab = !heroOnSameSide || sideItem.age > 3.2;
-        if (allowAiGrab && Math.hypot(sideItem.x - ch.x, sideItem.y - ch.y) < 260) {
-          ch.isPacking = false;
-          steerTowardSmooth(ch, sideItem.x, sideItem.y, cfg.moveSpeed * 1.05, dt);
-          return;
-        }
-      }
-    }
-
     // 1. Incoming Snowball Threat Detection & Smooth Dodge Reflex
     const threat = findIncomingThreat(ch, cfg.dodgeDetectDist);
     if (threat && Math.random() < cfg.dodgeSkill) {
@@ -1748,13 +1733,12 @@ window.SnowEngine = (() => {
       }
       it.age += dt;
 
-      // Check pickup: Single mode -> ONLY the human player (role === 'PLAYER') can pick up items!
-      // Multi mode -> any living character on that side can pick up items.
+      // Check pickup: in BOTH Single and Multi, ONLY human-controlled players (role === 'PLAYER') can pick up items!
+      // AIs move freely past items without ever picking them up.
       let pickedBy = null;
       for (let k = 0; k < chars.length; k++) {
         const ch = chars[k];
-        if (!ch.alive || ch.team !== it.side) continue;
-        if (mode === 'SINGLE' && ch.role !== 'PLAYER') continue;
+        if (!ch.alive || ch.team !== it.side || ch.role !== 'PLAYER') continue;
         if (Math.hypot(ch.x - it.x, ch.y - it.y) < CHAR_RADIUS + ITEM_RADIUS) {
           pickedBy = ch;
           break;

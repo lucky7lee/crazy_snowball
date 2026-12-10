@@ -144,12 +144,12 @@ window.SnowEngine = (() => {
   }
 
   /**
-   * Single-mode Allied AI config: ALWAYS strictly 3 stages lower than Enemy AI
-   * across all 120 stages (with proportional 3-stage equivalent offset on Stages 1~3).
+   * Single-mode Allied AI config: ALWAYS strictly 5 stages lower than Enemy AI
+   * across all 120 stages (with proportional 5-stage equivalent offset on Stages 1~5).
    */
   function getSingleAllyAiConfig(stage) {
     const s = toBaseStage(stage);
-    const stageDrop = 3;
+    const stageDrop = 5;
     const lowerStage = Math.max(1, s - stageDrop);
     const base = getAiConfig(lowerStage);
     const clampedShortfall = Math.max(0, stageDrop - (s - lowerStage));
@@ -160,7 +160,7 @@ window.SnowEngine = (() => {
         stageDrop
       };
     }
-    const clampScale = 1 - clampedShortfall * 0.055;
+    const clampScale = Math.max(0.70, 1 - clampedShortfall * 0.055);
     return {
       ...base,
       effectiveStage: s - stageDrop,
@@ -168,9 +168,9 @@ window.SnowEngine = (() => {
       moveSpeed: base.moveSpeed * clampScale,
       packTime: base.packTime * (1 + clampedShortfall * 0.065),
       throwSpeed: base.throwSpeed * clampScale,
-      dodgeSkill: Math.max(0.05, base.dodgeSkill - clampedShortfall * 0.028),
-      coverSkill: Math.max(0.05, base.coverSkill - clampedShortfall * 0.025),
-      aimSpread: Math.min(0.42, base.aimSpread + clampedShortfall * 0.02),
+      dodgeSkill: Math.max(0.04, base.dodgeSkill - clampedShortfall * 0.022),
+      coverSkill: Math.max(0.04, base.coverSkill - clampedShortfall * 0.02),
+      aimSpread: Math.min(0.46, base.aimSpread + clampedShortfall * 0.022),
       postThrowCooldown: base.postThrowCooldown * (1 + clampedShortfall * 0.06)
     };
   }

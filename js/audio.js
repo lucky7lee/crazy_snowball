@@ -170,6 +170,30 @@ window.SnowAudio = (() => {
       playTone(440, 0.16, 'triangle', 0.12, 660, 0.05);
       playTone(660, 0.26, 'triangle', 0.13, 990, 0.16);
     },
+    itemSpawn() {
+      // Magical falling gift twinkle!
+      playTone(880, 0.1, 'sine', 0.1, 1174.66);
+      playTone(1174.66, 0.12, 'triangle', 0.1, 1567.98, 0.08);
+      playTone(1567.98, 0.18, 'sine', 0.09, 2093, 0.16);
+    },
+    itemPickup(isInvincible = true) {
+      if (isInvincible) {
+        // Golden Star Shield fanfare!
+        [587.33, 739.99, 880, 1174.66].forEach((f, idx) => {
+          playTone(f, 0.18, 'triangle', 0.13, null, idx * 0.065);
+        });
+      } else {
+        // Rapid-Fire Turbo Snowball charge!
+        [523.25, 659.25, 987.77, 1318.5].forEach((f, idx) => {
+          playTone(f, 0.14, 'sawtooth', 0.085, f * 1.12, idx * 0.055);
+        });
+      }
+    },
+    shieldBlock() {
+      // Crisp crystalline deflect when snowball hits invincible shield!
+      playTone(1120, 0.1, 'sine', 0.12, 1680);
+      playTone(1680, 0.14, 'triangle', 0.09, 1320, 0.03);
+    },
     tensionBeat(urgent = false) {
       // Subtle rhythmic heartbeat / tension pulse for Final 30s or clutch 1-vs-N!
       playTone(urgent ? 92 : 76, 0.12, 'sine', urgent ? 0.12 : 0.08, 48);

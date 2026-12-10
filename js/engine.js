@@ -64,7 +64,9 @@ window.SnowEngine = (() => {
   // Visual specs
   let hostGender = 'male';
   let guestGender = 'female';
-  let stageCharSpec = null;
+  let stageCharEnemySpec = null;
+  let stageCharAllySpec = null;
+  let startWhistlePlayed = false;
 
   // Local player input state
   const keys = { up: false, down: false, left: false, right: false, space: false };
@@ -134,22 +136,28 @@ window.SnowEngine = (() => {
   }
 
   /**
-   * Single-mode Allied AI config: intentionally 1.5~2 base stages below Enemy AI
-   * (consistent across 1~30, 31~60, 61~90, 91~120!)
+   * Single-mode Allied AI config: intentionally 3~5 stages lower than Enemy AI
+   * so allied AIs support early while Enemy AIs outclass them, spotlighting the user's skill!
    */
   function getSingleAllyAiConfig(stage) {
     const s = toBaseStage(stage);
-    const lowerStage = Math.max(1, s - 2);
+    const stageDrop = s <= 8 ? 3 : s <= 18 ? 4 : 5;
+    const lowerStage = Math.max(1, s - stageDrop);
     const base = getAiConfig(lowerStage);
-    const earlySoften = s <= 2 ? 0.84 : 0.94;
+    // When s <= 5 and lowerStage clamps at 1, apply proportional softening so gap stays 3~5 tiers!
+    const clampedShortfall = Math.max(0, stageDrop - (s - lowerStage));
+    const clampScale = 1 - clampedShortfall * 0.065; // up to ~0.80 at stage 1
     return {
       ...base,
-      moveSpeed: base.moveSpeed * earlySoften,
-      packTime: base.packTime * (s <= 2 ? 1.16 : 1.07),
-      dodgeSkill: base.dodgeSkill * (s <= 2 ? 0.68 : 0.82),
-      coverSkill: base.coverSkill * 0.82,
-      aimSpread: base.aimSpread * (s <= 2 ? 1.18 : 1.08),
-      postThrowCooldown: base.postThrowCooldown * (s <= 2 ? 1.18 : 1.08)
+      effectiveStage: Math.max(1, s - stageDrop),
+      stageDrop,
+      moveSpeed: base.moveSpeed * clampScale * 0.94,
+      packTime: base.packTime * (1.1 + clampedShortfall * 0.08),
+      throwSpeed: base.throwSpeed * clampScale * 0.94,
+      dodgeSkill: Math.max(0.05, base.dodgeSkill * (0.66 - clampedShortfall * 0.06)),
+      coverSkill: base.coverSkill * 0.72,
+      aimSpread: Math.min(0.45, base.aimSpread * (1.16 + clampedShortfall * 0.08)),
+      postThrowCooldown: base.postThrowCooldown * (1.14 + clampedShortfall * 0.07)
     };
   }
 
@@ -298,7 +306,9 @@ window.SnowEngine = (() => {
     stageNum = options.stage || 1;
     hostGender = options.hostGender || 'male';
     guestGender = options.guestGender || 'female';
-    stageCharSpec = window.SnowChars.getStageChar(stageNum);
+    stageCharEnemySpec = window.SnowChars.getTeamStageChar(stageNum, false);
+    stageCharAllySpec = window.SnowChars.getTeamStageChar(stageNum, true);
+    startWhistlePlayed = false;
 
     if (mode === 'SINGLE') {
       // Enemy 3 AIs are 1~2 stages stronger than Allied 2 AIs so the user shines!
@@ -364,7 +374,9 @@ window.SnowEngine = (() => {
     running = true;
     handleResize();
     emitHud();
-    if (callbacks.onBanner) callbacks.onBanner('❄️ 눈싸움 시작 준비! ❄️');
+    const readyTxt = window.SnowI18N ? window.SnowI18N.t('bannerReady') : '❄️ 눈싸움 시작 준비! ❄️';
+    if (callbacks.onBanner) callbacks.onBanner(readyTxt);
+    if (window.SnowAudio.matchReady) window.SnowAudio.matchReady();
 
     lastTs = performance.now();
     rafId = requestAnimationFrame(loop);
@@ -748,14 +760,15 @@ window.SnowEngine = (() => {
 
   function updateBannerState(myChar) {
     if (!callbacks.onBanner) return;
+    const t = window.SnowI18N ? window.SnowI18N.t : (k) => k;
     if (startCountdown > 0.45) {
-      callbacks.onBanner('❄️ 눈싸움 시작 준비! ❄️');
+      callbacks.onBanner(t('bannerReady'));
     } else if (startCountdown > 0) {
-      callbacks.onBanner('🎯 START! 🎯');
+      callbacks.onBanner(t('bannerStart'));
     } else if (showdownBannerTimer > 0) {
-      callbacks.onBanner('🔥 최후의 30초 결전! 모든 장애물 소멸! 🔥');
+      callbacks.onBanner(t('bannerShowdown'));
     } else if (myChar && !myChar.alive && !matchEnded) {
-      callbacks.onBanner('💫 탈락! 아군 AI 응원 중...');
+      callbacks.onBanner(t('bannerSpectate'));
     } else {
       callbacks.onBanner('');
     }
@@ -806,7 +819,12 @@ window.SnowEngine = (() => {
 
   function updateAuthoritative(dt, ts) {
     if (startCountdown > 0) {
+      const prevCd = startCountdown;
       startCountdown = Math.max(0, startCountdown - dt);
+      if (prevCd > 0.45 && startCountdown <= 0.45 && !startWhistlePlayed) {
+        startWhistlePlayed = true;
+        if (window.SnowAudio.matchStart) window.SnowAudio.matchStart();
+      }
       updateBannerState(chars[0]);
       if (mode === 'MULTI_HOST' && ts - lastSyncSentAt >= 58 && callbacks.onHostSync) {
         lastSyncSentAt = ts;
@@ -820,15 +838,21 @@ window.SnowEngine = (() => {
       timeLeft = Math.max(0, timeLeft - dt);
       const curSec = Math.ceil(timeLeft);
 
-      // At 2:30 elapsed (30 seconds remaining), shatter & clear ALL obstacles!
+      // At 1:30 elapsed (30 seconds remaining), shatter & clear ALL obstacles!
       if (!obstaclesCleared && timeLeft <= FINAL_SHOWDOWN_SEC) {
         triggerObstaclesVanish();
       }
 
       if (curSec !== prevSec) {
         emitHud();
+        const myTeam = isGuestView() ? 'B' : 'A';
+        const myAliveNow = chars.filter((c) => c.team === myTeam && c.alive).length;
+        const heroAlive = getMyChar() && getMyChar().alive;
         if (curSec <= 10 && curSec > 0) {
-          window.SnowAudio.tick(curSec <= 5);
+          if (window.SnowAudio.tensionBeat) window.SnowAudio.tensionBeat(true);
+          else window.SnowAudio.tick(curSec <= 5);
+        } else if ((obstaclesCleared || (heroAlive && myAliveNow === 1)) && curSec > 0 && curSec % 2 === 0) {
+          if (window.SnowAudio.tensionBeat) window.SnowAudio.tensionBeat(false);
         }
       }
     }
@@ -927,7 +951,7 @@ window.SnowEngine = (() => {
       ch.aiPackSoundTick += dt;
       if (playLocalAudio && ch.aiPackSoundTick >= 0.15) {
         ch.aiPackSoundTick = 0;
-        window.SnowAudio.packTick();
+        window.SnowAudio.packTick(ch.packing);
       }
       if (ch.packing >= 1) {
         ch.packing = 0;
@@ -1519,10 +1543,11 @@ window.SnowEngine = (() => {
       y: ch.y + (dy / dist) * 20,
       vx,
       vy,
-      life: 2.8
+      life: 2.8,
+      whizzed: false
     });
 
-    window.SnowAudio.throwSnow();
+    window.SnowAudio.throwSnow(ch === getMyChar());
   }
 
   function updateSnowballs(dt) {
@@ -1566,7 +1591,9 @@ window.SnowEngine = (() => {
       }
       if (hitObs) continue;
 
-      // 2. Check Enemy Characters
+      // 2. Check Enemy Characters & Near-Miss Hero Tension Whizz!
+      const localHero = getMyChar();
+      const myTeam = isGuestView() ? 'B' : 'A';
       for (let k = 0; k < chars.length; k++) {
         const ch = chars[k];
         if (!ch.alive || ch.team === sb.team) continue;
@@ -1576,11 +1603,14 @@ window.SnowEngine = (() => {
           ch.hasSnowball = false;
           ch.isPacking = false;
           spawnBurst(ch.x, ch.y, '#ffffff', 22);
-          spawnBurst(ch.x, ch.y - 6, '#74c0fc', 11);
-          window.SnowAudio.hitChar();
+          spawnBurst(ch.x, ch.y - 6, ch.team === myTeam ? '#ff8fab' : '#74c0fc', 11);
+          window.SnowAudio.hitChar(ch.team !== myTeam, ch === localHero);
           snowballs.splice(i, 1);
           emitHud();
           break;
+        } else if (ch === localHero && !sb.whizzed && d < CHAR_RADIUS + SNOWBALL_RADIUS + 26) {
+          sb.whizzed = true;
+          if (window.SnowAudio.nearMiss) window.SnowAudio.nearMiss();
         }
       }
     }
@@ -1694,12 +1724,13 @@ window.SnowEngine = (() => {
       ctx.stroke();
     });
 
+    const t = window.SnowI18N ? window.SnowI18N.t : (k) => k;
     ctx.font = '700 11px "Noto Sans KR", sans-serif';
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(220, 75, 110, 0.46)';
-    ctx.fillText(obstaclesCleared ? '🔥 결전! 상대 진영 클릭·터치 투척 🎯' : '상대 진영 · 클릭/터치로 눈덩이 투척 🎯', W - 18, MID_Y - 10);
+    ctx.fillText(obstaclesCleared ? t('canvasEnemyShowdown') : t('canvasEnemyZone'), W - 18, MID_Y - 10);
     ctx.fillStyle = 'rgba(34, 118, 204, 0.48)';
-    ctx.fillText('우리 진영 · 이동 및 눈덩이 뭉치기 ❄️', W - 18, MID_Y + 20);
+    ctx.fillText(t('canvasMyZone'), W - 18, MID_Y + 20);
     ctx.restore();
 
     // Move destination ripple
@@ -1732,9 +1763,11 @@ window.SnowEngine = (() => {
       if (!ch.alive && ch.deadAlpha <= 0.01) return;
       const sy = worldToScreenY(ch.y);
       const isMe = ch === getMyChar();
+      const isMySide = ch.team === myTeam;
+      // Allied AIs (2) wear the distinct Emerald-Mint winter palette while Enemy AIs wear the stage Enemy palette!
       const spec = ch.role === 'PLAYER'
         ? window.SnowChars.getProtagonist(ch.gender)
-        : stageCharSpec;
+        : (isMySide ? stageCharAllySpec : stageCharEnemySpec);
 
       // ~1.2x larger characters! Protagonist slightly larger (1.32x) so Hero stands out clearly!
       const charScale = ch.role === 'PLAYER' ? 1.32 : 1.2;
@@ -1745,7 +1778,7 @@ window.SnowEngine = (() => {
           window.SnowChars.drawCharacter(ctx, ch.x, sy, {
             spec,
             scale: charScale,
-            team: ch.team === myTeam ? 'mine' : 'enemy',
+            team: isMySide ? 'mine' : 'enemy',
             isPlayer: isMe,
             walkPhase: ch.walkPhase,
             speedRatio: ch.speedRatio,
@@ -1762,11 +1795,12 @@ window.SnowEngine = (() => {
 
           if (isMe && ch.alive && ch.hasSnowball) {
             const pulse = 0.7 + Math.sin(Date.now() * 0.01) * 0.3;
+            const readyLabel = window.SnowI18N ? window.SnowI18N.t('canvasReadyThrow') : '❄️ 던지기 준비!';
             ctx.save();
             ctx.font = '800 11.5px "Noto Sans KR", sans-serif';
             ctx.textAlign = 'center';
             ctx.fillStyle = `rgba(22, 110, 218, ${pulse})`;
-            ctx.fillText('❄️ 던지기 준비!', ch.x, sy + 44);
+            ctx.fillText(readyLabel, ch.x, sy + 44);
             ctx.restore();
           }
         }

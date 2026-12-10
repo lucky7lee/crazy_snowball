@@ -106,17 +106,19 @@ window.SnowMulti = (() => {
   }
 
   // ==================== TRANSPORT (MQTT + BroadcastChannel) ====================
+  const t = (key, vars) => (window.SnowI18N ? window.SnowI18N.t(key, vars) : key);
+
   function connectTransport() {
     if (mqttClient && mqttConnected) {
-      ui.setConnStatus('online', '온라인 연결됨');
+      ui.setConnStatus('online', t('connOnline'));
       return;
     }
     if (typeof window.mqtt === 'undefined') {
-      ui.setConnStatus('local', '로컬 탭 모드');
+      ui.setConnStatus('local', t('connLocal'));
       return;
     }
 
-    ui.setConnStatus('connecting', '서버 연결 중...');
+    ui.setConnStatus('connecting', t('connConnecting'));
     let brokerIdx = 0;
 
     const tryBroker = () => {
@@ -133,7 +135,7 @@ window.SnowMulti = (() => {
 
       mqttClient.on('connect', () => {
         mqttConnected = true;
-        ui.setConnStatus('online', '온라인 연결됨');
+        ui.setConnStatus('online', t('connOnline'));
         mqttClient.subscribe(TOPIC_LOBBY, { qos: 0 });
         if (roomId) {
           subscribeRoom(roomId);
@@ -153,14 +155,14 @@ window.SnowMulti = (() => {
           brokerIdx += 1;
           tryBroker();
         } else if (!mqttConnected) {
-          ui.setConnStatus('local', '로컬 탭 모드');
+          ui.setConnStatus('local', t('connLocal'));
         }
       });
 
       mqttClient.on('close', () => {
         if (mqttConnected) {
           mqttConnected = false;
-          ui.setConnStatus('offline', '연결 끊김 · 재연결 중');
+          ui.setConnStatus('offline', t('connOffline'));
           if (phase !== 'IDLE') {
             setTimeout(() => {
               if (!mqttConnected && phase !== 'IDLE') connectTransport();
@@ -270,7 +272,7 @@ window.SnowMulti = (() => {
         gender: profile.gender
       },
       guest: null,
-      statusMsg: '다른 플레이어의 입장을 기다리고 있습니다...',
+      statusMsg: t('waitOtherPlayer'),
       showStartBtn: false,
       startSec: 30
     });
@@ -321,7 +323,7 @@ window.SnowMulti = (() => {
         cleared120: profile.cleared120,
         gender: profile.gender
       },
-      statusMsg: '입장 완료! 방장이 게임을 시작하기를 기다리고 있습니다...',
+      statusMsg: t('waitGuestJoined'),
       showStartBtn: false,
       startSec: 30
     });
@@ -463,7 +465,7 @@ window.SnowMulti = (() => {
       if (isGameActive) {
         if (Date.now() - lastPeerActivity > 7000) {
           stopHeartbeat();
-          handleOpponentForfeited('상대방의 연결이 끊어져');
+          handleOpponentForfeited(t('reasonDisconnect'));
         }
       }
     }, 1000);
@@ -487,7 +489,7 @@ window.SnowMulti = (() => {
     ui.refreshProfileUI();
     window.SnowAudio.win();
 
-    ui.toast(`${reason} 부전승(1승)을 획득했습니다! 대기실로 이동합니다.`, 'success');
+    ui.toast(t('toastForfeitWin', { reason }), 'success');
     leaveRoomClean();
     enterLobby();
   }
@@ -505,7 +507,7 @@ window.SnowMulti = (() => {
       sender: isHost ? 'HOST' : 'GUEST',
       nick: ui.getProfile().nickname
     });
-    ui.toast('게임 중 나가기로 1패가 기록되었습니다.', 'error');
+    ui.toast(t('toastMidExitLoss'), 'error');
     leaveRoomClean();
     enterLobby();
   }
@@ -551,12 +553,12 @@ window.SnowMulti = (() => {
     const myAlive = isHost ? outcome.aliveA : outcome.aliveB;
     const oppAlive = isHost ? outcome.aliveB : outcome.aliveA;
     const reasonDesc = outcome.reason === 'time'
-      ? `2분 제한시간 종료! 남은 인원 (아군 ${myAlive}명 vs 상대 ${oppAlive}명)`
+      ? t('multiTimeDesc', { my: myAlive, opp: oppAlive })
       : myResult === 'win'
-      ? `${oppInfo.nick}님 팀의 모든 캐릭터를 눈덩이로 쓰러뜨렸습니다!`
+      ? t('multiWinDesc', { opp: oppInfo.nick })
       : myResult === 'lose'
-      ? `${oppInfo.nick}님 팀에게 아쉽게 패배했습니다.`
-      : '양 팀이 동시에 모두 쓰러져 무승부가 되었습니다!';
+      ? t('multiLoseDesc', { opp: oppInfo.nick })
+      : t('resDrawDesc');
 
     // Setup Post-Match 30s Rematch Flow (Identical to jump2you!)
     stopRematchCountdown();
@@ -588,13 +590,13 @@ window.SnowMulti = (() => {
           sendMessage({ type: 'REMATCH_CONFIRM_TO_HOST' });
         }
       } else {
-        ui.setResultDesc('상대방의 재대결 수락을 기다리고 있습니다...');
+        ui.setResultDesc(t('rematchWaitingPeer'));
       }
     };
 
     const btnLobby = document.createElement('button');
     btnLobby.className = 'btn-soft';
-    btnLobby.textContent = '대기실로 돌아가기';
+    btnLobby.textContent = t('btnToLobby');
     btnLobby.onclick = () => {
       window.SnowAudio.click();
       exitPostMatch('lobby');
@@ -602,7 +604,7 @@ window.SnowMulti = (() => {
 
     const btnMain = document.createElement('button');
     btnMain.className = 'btn-soft';
-    btnMain.textContent = '메인화면으로 돌아가기';
+    btnMain.textContent = t('btnHome');
     btnMain.onclick = () => {
       window.SnowAudio.click();
       exitPostMatch('main');
@@ -610,8 +612,8 @@ window.SnowMulti = (() => {
 
     ui.showResultModal({
       icon: myResult === 'win' ? '🏆' : myResult === 'lose' ? '☃️' : '🤝',
-      tag: 'MULTIPLAYER BATTLE',
-      title: myResult === 'win' ? '멀티 대전 승리!' : myResult === 'lose' ? '멀티 대전 패배' : '무승부!',
+      tag: t('multiTag'),
+      title: myResult === 'win' ? t('multiWinTitle') : myResult === 'lose' ? t('multiLoseTitle') : t('multiDrawTitle'),
       titleClass: myResult,
       desc: reasonDesc,
       buttons: [btnRematch, btnLobby, btnMain]
@@ -632,13 +634,13 @@ window.SnowMulti = (() => {
   function updateRematchBtnText() {
     if (!rematchBtnEl) return;
     if (rematchMyReady) {
-      rematchBtnEl.textContent = `재대결 대기 중... (${rematchSec}초)`;
+      rematchBtnEl.textContent = t('btnRematchWait', { sec: rematchSec });
       rematchBtnEl.disabled = true;
     } else if (rematchPeerReady) {
-      rematchBtnEl.textContent = `🔥 재대결 수락하기! (${rematchSec}초)`;
+      rematchBtnEl.textContent = t('btnRematchAccept', { sec: rematchSec });
       rematchBtnEl.disabled = false;
     } else {
-      rematchBtnEl.textContent = `🔄 재대결 (${rematchSec}초)`;
+      rematchBtnEl.textContent = t('btnRematch', { sec: rematchSec });
       rematchBtnEl.disabled = false;
     }
   }
@@ -666,7 +668,7 @@ window.SnowMulti = (() => {
   function handlePeerLeftPostMatch() {
     if (phase !== 'MATCH_OVER') return;
     stopRematchCountdown();
-    ui.toast(`${oppInfo.nick || '상대방'}님이 방을 나가 대기실로 이동합니다.`, 'info');
+    ui.toast(t('toastPeerLeftPost', { nick: oppInfo.nick || t('roleGuest') }), 'info');
     ui.closeAllModals();
     leaveRoomClean();
     enterLobby();
@@ -748,13 +750,13 @@ window.SnowMulti = (() => {
       case 'GUEST_LEFT':
         if (isHost) {
           if (isGameActive) {
-            handleOpponentForfeited(`${oppInfo.nick || '상대방'}님이 게임 중 나가서`);
+            handleOpponentForfeited(t('reasonGuestLeft', { nick: oppInfo.nick || t('roleGuest') }));
           } else if (phase === 'MATCH_OVER') {
             handlePeerLeftPostMatch();
           } else if (phase === 'WAITING') {
             stopHostAutoStartCountdown();
             oppInfo = { nick: '', highestStage: 1, cleared120: false, gender: 'female' };
-            ui.toast('참가자가 방을 나갔습니다. 새 상대를 기다립니다.', 'warn');
+            ui.toast(t('toastGuestLeftWait'), 'warn');
             ui.resetWaitingGuestSlot();
           }
         }
@@ -763,11 +765,11 @@ window.SnowMulti = (() => {
       case 'ROOM_CLOSED':
         if (!isHost) {
           if (isGameActive) {
-            handleOpponentForfeited('방장이 게임 중 나가서');
+            handleOpponentForfeited(t('reasonHostLeft'));
           } else if (phase === 'MATCH_OVER') {
             handlePeerLeftPostMatch();
           } else if (phase === 'WAITING') {
-            ui.toast('방장이 방을 닫아 대기실로 이동합니다.', 'warn');
+            ui.toast(t('toastRoomClosed'), 'warn');
             leaveRoomClean();
             enterLobby();
           }
@@ -800,7 +802,7 @@ window.SnowMulti = (() => {
 
       case 'PLAYER_FORFEIT':
         if ((isHost && data.sender === 'GUEST') || (!isHost && data.sender === 'HOST')) {
-          handleOpponentForfeited(`${data.nick || '상대방'}님이 기권하여`);
+          handleOpponentForfeited(t('reasonForfeit', { nick: data.nick || t('roleGuest') }));
         }
         break;
 
@@ -812,7 +814,7 @@ window.SnowMulti = (() => {
               if (isHost) triggerHostStartGame();
             } else {
               updateRematchBtnText();
-              ui.setResultDesc(`${data.nick || '상대방'}님이 재대결을 신청했습니다!`);
+              ui.setResultDesc(t('rematchIncoming', { nick: data.nick || t('roleGuest') }));
             }
           }
         }

@@ -71,6 +71,9 @@ window.SnowStorage = (() => {
   }
 
   function formatRecord(profile) {
+    if (window.SnowI18N) {
+      return window.SnowI18N.t('recordFmt', { w: profile.wins, l: profile.losses, d: profile.draws });
+    }
     return `${profile.wins}승 ${profile.losses}패 ${profile.draws}무`;
   }
 
@@ -103,10 +106,13 @@ window.SnowStorage = (() => {
   function getStageTierInfo(stage) {
     const s = Math.max(1, Math.min(MAX_STAGE, Number(stage) || 1));
     const baseStage = ((s - 1) % 30) + 1;
-    if (s <= 30) return { tier: 1, baseStage, enemyCount: 3, label: '아이스', shortLabel: '1티어 · 3인전' };
-    if (s <= 60) return { tier: 2, baseStage, enemyCount: 5, label: '골드',   shortLabel: '2티어 · 5인전' };
-    if (s <= 90) return { tier: 3, baseStage, enemyCount: 7, label: '로얄',   shortLabel: '3티어 · 7인전' };
-    return           { tier: 4, baseStage, enemyCount: 9, label: '레전드', shortLabel: '4티어 · 9인전' };
+    const tier = s <= 30 ? 1 : s <= 60 ? 2 : s <= 90 ? 3 : 4;
+    const enemyCount = tier === 1 ? 3 : tier === 2 ? 5 : tier === 3 ? 7 : 9;
+    const shortLabel = window.SnowI18N
+      ? window.SnowI18N.getTierShortLabel(tier)
+      : `${tier}티어 · ${enemyCount}인전`;
+    const labels = { 1: '아이스', 2: '골드', 3: '로얄', 4: '레전드' };
+    return { tier, baseStage, enemyCount, label: labels[tier], shortLabel };
   }
 
   function getBaseIconShape(baseStage) {
@@ -157,7 +163,7 @@ window.SnowStorage = (() => {
     if (cleared120) {
       return {
         id: 'emperor120',
-        name: '눈싸움 그랜드 황제',
+        name: window.SnowI18N ? window.SnowI18N.getRankName('emperor120', 5) : '눈싸움 그랜드 황제',
         type: 'crown',
         count: 1,
         tierGroup: 5,
@@ -167,9 +173,12 @@ window.SnowStorage = (() => {
     const tierInfo = getStageTierInfo(s);
     const shape = getBaseIconShape(tierInfo.baseStage);
     const pal = TIER_PALETTES[tierInfo.tier];
+    const localizedName = window.SnowI18N
+      ? window.SnowI18N.getRankName(shape.id, tierInfo.tier)
+      : `${pal.prefix}${shape.name}`;
     return {
       ...shape,
-      name: `${pal.prefix}${shape.name}`,
+      name: localizedName,
       tierGroup: tierInfo.tier,
       palette: pal,
       rankScore: (tierInfo.tier - 1) * 20 + shape.rankOrder

@@ -110,11 +110,58 @@ html, body {
   display: none;
 }
 
+html[lang="en"], html[lang="es"] {
+  word-break: normal;
+}
+
 .main-top-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+}
+
+.main-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid #c5e3ff;
+  border-radius: 999px;
+  padding: 2px;
+  gap: 1px;
+  box-shadow: 0 3px 10px rgba(32, 92, 160, 0.1);
+}
+
+.lang-btn {
+  border: none;
+  background: transparent;
+  color: #4b6e94;
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 4px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lang-btn:hover {
+  color: #1668e3;
+}
+
+.lang-btn.active {
+  background: linear-gradient(135deg, #2d9cff, #4b74ff);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(45, 134, 255, 0.3);
 }
 
 .winter-pill {
@@ -1727,6 +1774,8 @@ html, body {
 @media (max-width: 400px) {
   .app-shell { padding: 5px; }
   .main-card { padding: 10px 11px 8px; }
+  .winter-pill { font-size: 9.5px; padding: 3px 7px; }
+  .lang-btn { font-size: 9.5px; padding: 3.5px 5.5px; }
   .hud-stage-pill { font-size: 12.5px; padding: 3px 8px; }
   .hud-timer-pill { font-size: 12.5px; min-width: 60px; padding: 3px 7px; }
   .btn-exit-pill { padding: 4px 8px; font-size: 11px; }

@@ -87,6 +87,37 @@ window.SnowChars = (() => {
     return STAGE_CHARACTERS[idx];
   }
 
+  /**
+   * Returns a color-distinct variant of the stage character so Allied AIs (2)
+   * share the exact same cute silhouette/species/hat as Enemy AIs,
+   * while wearing an unmistakable Mint-Sky / Emerald-Cyan allied palette vs Enemy's warm Ruby/Coral palette!
+   */
+  function getTeamStageChar(stageNum, isAlly) {
+    const base = getStageChar(stageNum);
+    if (isAlly) {
+      return {
+        ...base,
+        coat: '#10b981',        // Fresh Emerald-Mint allied winter parka!
+        coatLight: '#34d399',
+        coatTrim: '#ecfdf5',
+        scarf: '#fef08a',       // Sunny butter-yellow scarf
+        hatColor: '#059669',
+        accent: '#34d399',
+        // Soft mint-sky tint on animal/human accents for instant visual contrast
+        ...(base.kind === 'human'
+          ? { hair: '#1e3a5f', hairHighlight: '#60a5fa' }
+          : { belly: '#e6fff7' })
+      };
+    }
+    // Enemy AI: keeps stage character charm with distinct warm Coral/Crimson winter scarf & accents
+    return {
+      ...base,
+      coat: base.coat === '#10b981' || base.coat === '#2a9d8f' || base.coat === '#52b788' ? '#ef476f' : base.coat,
+      scarf: '#ff4d6d',
+      hatColor: base.hatColor || '#e63946'
+    };
+  }
+
   function getProtagonist(gender) {
     return gender === 'female' ? PROTAGONISTS.female : PROTAGONISTS.male;
   }
@@ -388,12 +419,13 @@ window.SnowChars = (() => {
       ctx.closePath();
       ctx.fill();
 
-      // Crisp label "★나"
+      // Crisp localized label ("★나" / "★ME" / "★YO")
+      const meText = window.SnowI18N ? window.SnowI18N.t('canvasMeTag') : '★나';
       ctx.fillStyle = '#1b2b48';
-      ctx.font = '900 8.8px "Noto Sans KR", sans-serif';
+      ctx.font = '900 8.5px "Noto Sans KR", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('★나', 0, -0.4);
+      ctx.fillText(meText, 0, -0.4);
       ctx.restore();
     }
 
@@ -1155,6 +1187,7 @@ window.SnowChars = (() => {
     PROTAGONISTS,
     OBSTACLE_TYPES,
     getStageChar,
+    getTeamStageChar,
     getProtagonist,
     drawCharacter,
     drawObstacle,

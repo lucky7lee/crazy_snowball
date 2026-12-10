@@ -1,13 +1,16 @@
 /**
- * Crazy Snowball — Main Application Controller (120-Stage Edition)
+ * Crazy Snowball — Main Application Controller (120-Stage + Trilingual KO/EN/ES Edition)
  * Handles:
+ * - Auto device language detection (ko -> 한글, es -> ESP, all others -> ENG) & live switcher
  * - Main Screen (ID, 4-Tier Progressive Rank Badge, Stage Selector <= highestStage, Gender Preview)
- * - 120-Stage Single Challenge (3 / 5 / 7 / 9 enemies per tier, 2-min match, 1:30 obstacle vanish)
+ * - 120-Stage Single Challenge (3 / 5 / 7 / 9 enemies, Allied AI distinct color & 3~5 stages lower)
  * - Grand 120-Stage Champion Celebration Screen with Fireworks & Confetti
  * - Multiplayer Lobby / Waiting Room / Real-Time Match Bridge
  */
 document.addEventListener('DOMContentLoaded', () => {
   const $ = (id) => document.getElementById(id);
+  const I18N = window.SnowI18N;
+  const t = (key, vars) => I18N.t(key, vars);
 
   // Screens
   const screenMain = $('screen-main');
@@ -16,6 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const screenChampion = $('screen-champion');
 
   // Main Screen Controls
+  const langSwitcher = $('lang-switcher');
   const inputPlayerId = $('input-player-id');
   const mainRankBadge = $('main-rank-badge');
   const mainRankName = $('main-rank-name');
@@ -62,7 +66,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Grand Champion 120 Screen Controls
   const celebrationCanvas = $('celebration-canvas');
   const championEmblem = $('champion-emblem');
-  const championPlayerName = $('champion-player-name');
+  const championDesc = $('champion-desc');
   const championCelebrateNote = $('champion-celebrate-note');
   const championActions = $('champion-actions');
   const btnChampionHome = $('btn-champion-home');
@@ -112,15 +116,55 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // State
   let profile = window.SnowStorage.loadProfile();
-  let selectedStage = profile.highestStage; // Defaults to highest achieved stage!
+  let selectedStage = profile.highestStage;
   let activeModalTier = window.SnowStorage.getStageTierInfo(selectedStage).tier;
   let activeMode = 'IDLE'; // 'IDLE' | 'SINGLE' | 'MULTI'
   let currentSingleStage = selectedStage;
   let singleGameActive = false;
 
-  // Celebration fireworks animation state
   let celebrationRaf = null;
   let celebrationRevealTimer = null;
+
+  // ==================== TRILINGUAL UI APPLICATION ====================
+  function applyLanguageUI(lang, persist = true) {
+    I18N.setLang(lang, persist);
+    document.title = t('pageTitle');
+
+    // Static text elements
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const key = el.getAttribute('data-i18n');
+      el.textContent = t(key);
+    });
+    document.querySelectorAll('[data-i18n-html]').forEach((el) => {
+      const key = el.getAttribute('data-i18n-html');
+      el.innerHTML = t(key);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      const key = el.getAttribute('data-i18n-placeholder');
+      el.placeholder = t(key);
+    });
+
+    // Update tooltips & tier tab enemy counts
+    btnSoundMain.title = t('soundTitle');
+    btnSoundGame.title = t('soundTitle');
+    btnStageSelect.title = t('stageBtnTitle');
+    [3, 5, 7, 9].forEach((cnt, idx) => {
+      const subEl = $(`tier-tab-sub-${idx + 1}`);
+      if (subEl) subEl.textContent = t('tierTabEnemy', { cnt });
+    });
+
+    // Active state on language pills
+    if (langSwitcher) {
+      langSwitcher.querySelectorAll('.lang-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.lang === I18N.getLang());
+      });
+    }
+
+    refreshProfileUI();
+    if (!modalStageSelect.classList.contains('hidden')) {
+      openStageSelectModal();
+    }
+  }
 
   // ==================== TOAST HELPER ====================
   function toast(message, type = 'info') {
@@ -168,25 +212,24 @@ document.addEventListener('DOMContentLoaded', () => {
     const recText = window.SnowStorage.formatRecord(profile);
 
     mainRankBadge.innerHTML = badgeSvg;
-    mainRankBadge.title = `${rank.name} (최고 ${profile.highestStage}단계)`;
+    mainRankBadge.title = `${rank.name} (${t('stageBtn', { n: profile.highestStage })})`;
     mainRankName.textContent = profile.cleared120
-      ? `👑 ${rank.name} · 120단계 정복!`
-      : `${rank.name} · 최고 ${profile.highestStage}단계`;
+      ? t('rankMetaCleared', { rank: rank.name })
+      : t('rankMetaHighest', { rank: rank.name, n: profile.highestStage });
     mainRecordText.textContent = recText;
 
-    btnStageSelectText.textContent = `${selectedStage}단계`;
+    btnStageSelectText.textContent = t('stageBtn', { n: selectedStage });
 
     const selTier = window.SnowStorage.getStageTierInfo(selectedStage);
-    const selChar = window.SnowChars.getStageChar(selectedStage);
+    const selCharName = I18N.getCharName(selectedStage);
     if (selectedStage < profile.highestStage) {
-      singleStartDesc.textContent = `선택한 ${selectedStage}단계 (${selChar.name} · 적 ${selTier.enemyCount}명) 시작`;
+      singleStartDesc.textContent = t('singleDescSelected', { stage: selectedStage, char: selCharName, cnt: selTier.enemyCount });
     } else if (profile.cleared120) {
-      singleStartDesc.textContent = `최종 120단계 (${selChar.name} · 적 9명) 도전!`;
+      singleStartDesc.textContent = t('singleDescCleared', { char: selCharName });
     } else {
-      singleStartDesc.textContent = `최고 ${selectedStage}단계 (${selChar.name} · 적 ${selTier.enemyCount}명) 시작 · 총 120단계`;
+      singleStartDesc.textContent = t('singleDescHighest', { stage: selectedStage, char: selCharName, cnt: selTier.enemyCount });
     }
 
-    // Lobby & Game HUD mirrors
     lobbyRankBadge.innerHTML = badgeSvg;
     lobbyPlayerName.textContent = profile.nickname || '-';
     lobbyPlayerRecord.textContent = recText;
@@ -195,7 +238,6 @@ document.addEventListener('DOMContentLoaded', () => {
     hudPlayerName.textContent = profile.nickname || '-';
     hudRecordText.textContent = recText;
 
-    // Gender selector highlight
     const isFemale = profile.gender === 'female';
     btnGenderMale.classList.toggle('active', !isFemale);
     btnGenderMale.setAttribute('aria-pressed', String(!isFemale));
@@ -211,8 +253,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==================== STAGE SELECTOR MODAL (<= highestStage ONLY) ====================
   function openStageSelectModal() {
     activeModalTier = window.SnowStorage.getStageTierInfo(selectedStage).tier;
-    stageModalHint.innerHTML = `달성한 최고 단계(<strong>${profile.highestStage}단계</strong>) 이하에서만 선택할 수 있습니다. (미달성 단계 잠금 🔒)`;
-    btnJumpHighest.textContent = `최고 단계 (${profile.highestStage}단계)`;
+    stageModalHint.innerHTML = t('stageModalHint', { max: profile.highestStage });
+    btnJumpHighest.textContent = t('btnJumpHighest', { n: profile.highestStage });
     renderStageSelectTabsAndGrid();
     modalStageSelect.classList.remove('hidden');
   }
@@ -230,7 +272,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const unlocked = s <= profile.highestStage;
       const isSelected = s === selectedStage;
       const isHighest = s === profile.highestStage;
-      const ch = window.SnowChars.getStageChar(s);
+      const charName = I18N.getCharName(s);
+      const shortName = charName.length > 6 ? charName.slice(0, 6) : charName;
 
       const cell = document.createElement('button');
       cell.type = 'button';
@@ -241,8 +284,8 @@ document.addEventListener('DOMContentLoaded', () => {
       cell.disabled = !unlocked;
 
       cell.innerHTML = unlocked
-        ? `<span class="sc-num">${s}</span><span class="sc-sub">${isHighest ? '★최고' : ch.name.slice(0, 4)}</span>`
-        : `<span class="sc-num">🔒</span><span class="sc-sub">${s}단계</span>`;
+        ? `<span class="sc-num">${s}</span><span class="sc-sub">${isHighest ? t('stageCellHighest') : escapeHtml(shortName)}</span>`
+        : `<span class="sc-num">🔒</span><span class="sc-sub">${t('stageCellLocked', { n: s })}</span>`;
 
       if (unlocked) {
         cell.onclick = () => {
@@ -251,7 +294,7 @@ document.addEventListener('DOMContentLoaded', () => {
           refreshProfileUI();
           modalStageSelect.classList.add('hidden');
           const ti = window.SnowStorage.getStageTierInfo(selectedStage);
-          toast(`${selectedStage}단계 (${ch.name} · 적 ${ti.enemyCount}명)가 선택되었습니다.`, 'info');
+          toast(t('toastStageSelected', { stage: selectedStage, char: charName, cnt: ti.enemyCount }), 'info');
         };
       }
       stageGrid.appendChild(cell);
@@ -270,9 +313,9 @@ document.addEventListener('DOMContentLoaded', () => {
         ctx.ellipse(110, 94, 96, 18, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        const t = ts * 0.003;
+        const tSec = ts * 0.003;
         const protag = window.SnowChars.getProtagonist(profile.gender);
-        const stageAi = window.SnowChars.getStageChar(selectedStage);
+        const stageAi = window.SnowChars.getTeamStageChar(selectedStage, false);
 
         ctx.save();
         ctx.translate(110, 62);
@@ -283,7 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
         window.SnowChars.drawCharacter(ctx, 56, 67, {
           spec: protag,
           scale: 1.04,
-          walkPhase: t * 2,
+          walkPhase: tSec * 2,
           speedRatio: 0,
           hasSnowball: true,
           showMeTag: false
@@ -292,13 +335,13 @@ document.addEventListener('DOMContentLoaded', () => {
         window.SnowChars.drawCharacter(ctx, 164, 67, {
           spec: stageAi,
           scale: 0.98,
-          walkPhase: t * 2 + 1.5,
+          walkPhase: tSec * 2 + 1.5,
           speedRatio: 0,
           hasSnowball: true,
           showMeTag: false
         });
 
-        const arcX = 76 + ((t * 28) % 68);
+        const arcX = 76 + ((tSec * 28) % 68);
         const arcProg = (arcX - 76) / 68;
         const arcY = 48 - Math.sin(arcProg * Math.PI) * 20;
         ctx.fillStyle = '#ffffff';
@@ -362,9 +405,10 @@ document.addEventListener('DOMContentLoaded', () => {
     activeMode = 'IDLE';
     showScreen('champion');
 
-    championPlayerName.textContent = profile.nickname || '챔피언';
+    const nick = profile.nickname || 'Champion';
+    championDesc.textContent = t('champDesc', { nick });
     championEmblem.innerHTML = window.SnowStorage.getRankBadgeSvg(120, true);
-    championCelebrateNote.textContent = '🎆 화려한 우승 축하 폭죽이 터지고 있습니다! 🎆';
+    championCelebrateNote.textContent = t('champNoteBurst');
     championCelebrateNote.classList.remove('hidden');
     championActions.classList.add('hidden');
 
@@ -373,7 +417,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (celebrationRevealTimer) clearTimeout(celebrationRevealTimer);
     celebrationRevealTimer = setTimeout(() => {
-      championCelebrateNote.textContent = '🏆 120단계 그랜드 우승을 진심으로 축하합니다! 🏆';
+      championCelebrateNote.textContent = t('champNoteDone');
       championActions.classList.remove('hidden');
     }, 3400);
   }
@@ -392,7 +436,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const confetti = [];
     let nextBurstAt = 0;
 
-    // Seed joyful floating confetti
     for (let i = 0; i < 65; i++) {
       confetti.push({
         x: Math.random() * celebrationCanvas.width,
@@ -428,7 +471,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     };
 
-    // Immediate opening salvo!
     launchBurst();
     setTimeout(launchBurst, 220);
 
@@ -440,7 +482,6 @@ document.addEventListener('DOMContentLoaded', () => {
         nextBurstAt = ts + 420 + Math.random() * 380;
       }
 
-      // Sparks
       for (let i = sparks.length - 1; i >= 0; i--) {
         const s = sparks[i];
         s.x += s.vx;
@@ -462,7 +503,6 @@ document.addEventListener('DOMContentLoaded', () => {
         ctx.restore();
       }
 
-      // Confetti
       confetti.forEach((c) => {
         c.y += c.vy;
         c.x += c.vx + Math.sin(c.y * 0.03) * 0.6;
@@ -499,7 +539,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function validateNickname() {
     const nick = inputPlayerId.value.trim();
     if (!nick) {
-      toast('아이디를 먼저 입력해 주세요!', 'warn');
+      toast(t('toastNeedId'), 'warn');
       inputPlayerId.focus();
       return false;
     }
@@ -573,7 +613,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ==================== SINGLE PLAYER 120-STAGE FLOW ====================
   function startSingleStage(stage) {
-    // Hard safeguard: NEVER allow starting beyond highestStage!
     const safeStage = clampSelectedStage(stage);
     activeMode = 'SINGLE';
     currentSingleStage = safeStage;
@@ -584,9 +623,13 @@ document.addEventListener('DOMContentLoaded', () => {
     closeAllModals();
     showScreen('game');
 
-    const stgChar = window.SnowChars.getStageChar(currentSingleStage);
+    const charName = I18N.getCharName(currentSingleStage);
     const tierInfo = window.SnowStorage.getStageTierInfo(currentSingleStage);
-    hudStageTitle.textContent = `싱글 ${currentSingleStage}단계 · ${stgChar.name} (적 ${tierInfo.enemyCount}명)`;
+    hudStageTitle.textContent = t('hudSingleTitle', {
+      stage: currentSingleStage,
+      char: charName,
+      cnt: tierInfo.enemyCount
+    });
     refreshProfileUI();
 
     window.SnowEngine.startMatch({
@@ -611,11 +654,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let unlockHtml = '';
     if (isWin) {
       window.SnowStorage.advanceStageIfHigher(profile, currentSingleStage);
-      // Reset default selectedStage to latest highestStage when returning to main
       selectedStage = profile.highestStage;
       refreshProfileUI();
 
-      // FINAL STAGE 120 GRAND VICTORY CELEBRATION!
       if (currentSingleStage >= window.SnowStorage.MAX_STAGE) {
         showGrandChampionCelebration();
         return;
@@ -625,7 +666,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const newRank = window.SnowStorage.getRankInfo(profile.highestStage, profile.cleared120);
       if (newRank.rankScore > prevRank.rankScore) {
         const newSvg = window.SnowStorage.getRankBadgeSvg(profile.highestStage, profile.cleared120);
-        unlockHtml = `<span class="inline-badge">${newSvg}</span> <span>새 계급 승급! <b>${newRank.name}</b> 마크 획득!</span>`;
+        unlockHtml = `<span class="inline-badge">${newSvg}</span> <span>${t('resRankUnlock', { rank: newRank.name })}</span>`;
       }
     } else if (isDraw) {
       window.SnowAudio.draw();
@@ -636,22 +677,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const reasonLine = outcome.reason === 'time'
-      ? `제한시간 2분 종료! (아군 ${outcome.aliveA}명 vs 상대 ${outcome.aliveB}명)`
+      ? t('resTimeDesc', { my: outcome.aliveA, opp: outcome.aliveB })
       : isWin
-      ? `${currentSingleStage}단계 상대편 캐릭터를 모두 처치했습니다!`
+      ? t('resSingleWinDesc', { stage: currentSingleStage })
       : isDraw
-      ? '양 팀이 동시에 모두 쓰러져 무승부가 되었습니다!'
-      : '우리 팀 캐릭터가 모두 쓰러졌습니다. 다시 도전해 보세요!';
+      ? t('resDrawDesc')
+      : t('resSingleLoseDesc');
 
     const buttons = [];
 
     if (isWin) {
       const nextStage = Math.min(window.SnowStorage.MAX_STAGE, currentSingleStage + 1);
-      const nextChar = window.SnowChars.getStageChar(nextStage);
+      const nextCharName = I18N.getCharName(nextStage);
       const nextTier = window.SnowStorage.getStageTierInfo(nextStage);
       const btnNext = document.createElement('button');
       btnNext.className = 'btn-primary-snow';
-      btnNext.textContent = `➡️ 다음 단계 (${nextStage}단계 · ${nextChar.name} / 적 ${nextTier.enemyCount}명)`;
+      btnNext.textContent = t('btnNextStage', { stage: nextStage, char: nextCharName, cnt: nextTier.enemyCount });
       btnNext.onclick = () => {
         window.SnowAudio.click();
         startSingleStage(nextStage);
@@ -660,7 +701,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       const btnRetry = document.createElement('button');
       btnRetry.className = 'btn-primary-snow';
-      btnRetry.textContent = `🔄 ${currentSingleStage}단계 재도전`;
+      btnRetry.textContent = t('btnRetryStage', { stage: currentSingleStage });
       btnRetry.onclick = () => {
         window.SnowAudio.click();
         startSingleStage(currentSingleStage);
@@ -670,7 +711,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const btnHome = document.createElement('button');
     btnHome.className = 'btn-soft';
-    btnHome.textContent = '🏠 메인메뉴로 돌아가기';
+    btnHome.textContent = t('btnHome');
     btnHome.onclick = () => {
       window.SnowAudio.click();
       closeAllModals();
@@ -686,10 +727,10 @@ document.addEventListener('DOMContentLoaded', () => {
       icon: isWin ? '🏆' : isDraw ? '🤝' : '⛄',
       tag: `STAGE ${currentSingleStage} / 120 · ${curTier.shortLabel}`,
       title: isWin
-        ? `${currentSingleStage}단계 승리!`
+        ? t('resWinTitle', { stage: currentSingleStage })
         : isDraw
-        ? `${currentSingleStage}단계 무승부`
-        : `${currentSingleStage}단계 패배`,
+        ? t('resDrawTitle', { stage: currentSingleStage })
+        : t('resLoseTitle', { stage: currentSingleStage }),
       titleClass: resultKey,
       desc: reasonLine,
       rankUnlockHtml: unlockHtml,
@@ -705,7 +746,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.SnowStorage.clearActiveGameSession();
     selectedStage = profile.highestStage;
     refreshProfileUI();
-    toast('게임 중 나가기로 1패가 기록되었습니다.', 'error');
+    toast(t('toastMidExitLoss'), 'error');
     activeMode = 'IDLE';
     showScreen('main');
   }
@@ -737,10 +778,10 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="room-item-title">${escapeHtml(r.title)}</div>
             <div class="room-item-meta">
               <span class="inline-badge">${badgeSvg}</span>
-              <span>방장: ${escapeHtml(r.hostNick)}</span>
+              <span>${escapeHtml(t('roomHostPrefix', { nick: r.hostNick }))}</span>
             </div>
           </div>
-          <button class="room-join-btn">입장 ▶</button>
+          <button class="room-join-btn">${escapeHtml(t('btnJoinRoom'))}</button>
         `;
         card.querySelector('.room-join-btn').onclick = () => {
           window.SnowAudio.click();
@@ -763,7 +804,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       waitStatusMsg.textContent = statusMsg;
       btnHostStartGame.classList.toggle('hidden', !showStartBtn);
-      btnHostStartGame.textContent = `❄️ 게임 시작 (${startSec}초)`;
+      btnHostStartGame.textContent = t('btnHostStart', { sec: startSec });
       modalWaitingRoom.classList.remove('hidden');
     },
     setWaitingGuestJoined(guest) {
@@ -771,15 +812,15 @@ document.addEventListener('DOMContentLoaded', () => {
       waitGuestBadge.innerHTML = window.SnowStorage.getRankBadgeSvg(guest.highestStage, guest.cleared120);
       waitGuestName.textContent = guest.nick;
       waitGuestName.classList.remove('waiting-text');
-      waitGuestSub.textContent = '본인 1 + 아군 AI 2';
+      waitGuestSub.textContent = t('teamDesc');
       window.SnowChars.renderPortraitCanvas(waitGuestCanvas, window.SnowChars.getProtagonist(guest.gender), 1.05);
     },
     resetWaitingGuestSlot() {
       waitGuestSlot.classList.remove('ready');
       waitGuestBadge.innerHTML = '';
-      waitGuestName.textContent = '대기 중...';
+      waitGuestName.textContent = t('guestWaiting');
       waitGuestName.classList.add('waiting-text');
-      waitGuestSub.textContent = '입장 대기 중';
+      waitGuestSub.textContent = t('guestWaitSub');
       const ctx = waitGuestCanvas.getContext('2d');
       ctx.clearRect(0, 0, waitGuestCanvas.width, waitGuestCanvas.height);
       ctx.font = '32px sans-serif';
@@ -787,15 +828,15 @@ document.addEventListener('DOMContentLoaded', () => {
       ctx.textBaseline = 'middle';
       ctx.fillText('⏳', waitGuestCanvas.width / 2, waitGuestCanvas.height / 2);
       btnHostStartGame.classList.add('hidden');
-      waitStatusMsg.textContent = '다른 플레이어의 입장을 기다리고 있습니다...';
+      waitStatusMsg.textContent = t('waitOtherPlayer');
     },
     updateWaitingCountdown(isHostFlag, sec) {
       if (isHostFlag) {
         btnHostStartGame.classList.remove('hidden');
-        btnHostStartGame.textContent = `❄️ 게임 시작 (${sec}초)`;
-        waitStatusMsg.textContent = `상대방 입장 완료! 시작 버튼을 누르거나 ${sec}초 후 자동 시작됩니다.`;
+        btnHostStartGame.textContent = t('btnHostStart', { sec });
+        waitStatusMsg.textContent = t('waitHostCountdown', { sec });
       } else {
-        waitStatusMsg.textContent = `방장이 게임을 시작할 예정입니다... (${sec}초 후 자동 시작)`;
+        waitStatusMsg.textContent = t('waitGuestCountdown', { sec });
       }
     },
     closeWaitingRoom() {
@@ -803,8 +844,8 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     setGameHeaderForMulti(oppNick, aiStage) {
       activeMode = 'MULTI';
-      const stgChar = window.SnowChars.getStageChar(aiStage);
-      hudStageTitle.textContent = `멀티 대전 vs ${oppNick} (AI: ${stgChar.name})`;
+      const charName = I18N.getCharName(aiStage);
+      hudStageTitle.textContent = t('hudMultiTitle', { opp: oppNick, char: charName });
       refreshProfileUI();
     },
     showResultModal,
@@ -835,6 +876,16 @@ document.addEventListener('DOMContentLoaded', () => {
   window.SnowMulti.init(multiUiBridge);
 
   // ==================== EVENT LISTENERS ====================
+  if (langSwitcher) {
+    langSwitcher.querySelectorAll('.lang-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.SnowAudio.init();
+        window.SnowAudio.click();
+        applyLanguageUI(btn.dataset.lang, true);
+      });
+    });
+  }
+
   inputPlayerId.value = profile.nickname || '';
   inputPlayerId.addEventListener('input', () => {
     profile.nickname = inputPlayerId.value.trim();
@@ -842,7 +893,6 @@ document.addEventListener('DOMContentLoaded', () => {
     refreshProfileUI();
   });
 
-  // Stage Select Modal next to ID input
   btnStageSelect.addEventListener('click', () => {
     window.SnowAudio.init();
     window.SnowAudio.click();
@@ -862,7 +912,7 @@ document.addEventListener('DOMContentLoaded', () => {
     selectedStage = profile.highestStage;
     refreshProfileUI();
     modalStageSelect.classList.add('hidden');
-    toast(`최고 단계(${selectedStage}단계)로 설정되었습니다.`, 'info');
+    toast(t('toastStageHighest', { stage: selectedStage }), 'info');
   });
 
   [btnCloseStageSelect, btnCancelStageSelect].forEach((b) => {
@@ -872,7 +922,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Champion Screen Return to Main
   btnChampionHome.addEventListener('click', () => {
     window.SnowAudio.click();
     selectedStage = profile.highestStage;
@@ -903,7 +952,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Main Menu: Single -> starts from selectedStage (default = highestStage, strictly <= highestStage)
   btnMenuSingle.addEventListener('click', () => {
     window.SnowAudio.init();
     if (!validateNickname()) return;
@@ -911,7 +959,6 @@ document.addEventListener('DOMContentLoaded', () => {
     startSingleStage(selectedStage);
   });
 
-  // Main Menu: Multi
   btnMenuMulti.addEventListener('click', () => {
     window.SnowAudio.init();
     if (!validateNickname()) return;
@@ -920,7 +967,6 @@ document.addEventListener('DOMContentLoaded', () => {
     window.SnowMulti.enterLobby();
   });
 
-  // Main Menu: Game Guide
   btnMenuGuide.addEventListener('click', () => {
     window.SnowAudio.init();
     window.SnowAudio.click();
@@ -933,7 +979,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Lobby Actions
   btnLobbyBack.addEventListener('click', () => {
     window.SnowAudio.click();
     activeMode = 'IDLE';
@@ -942,7 +987,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   btnOpenCreateRoom.addEventListener('click', () => {
     window.SnowAudio.click();
-    inputRoomTitle.value = `${profile.nickname}님의 눈싸움방`;
+    inputRoomTitle.value = t('defaultRoomTitle', { nick: profile.nickname });
     modalCreateRoom.classList.remove('hidden');
     inputRoomTitle.focus();
   });
@@ -954,7 +999,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   btnConfirmCreateRoom.addEventListener('click', () => {
     window.SnowAudio.click();
-    const title = inputRoomTitle.value.trim() || `${profile.nickname}님의 눈싸움방`;
+    const title = inputRoomTitle.value.trim() || t('defaultRoomTitle', { nick: profile.nickname });
     modalCreateRoom.classList.add('hidden');
     window.SnowMulti.createRoom(title);
   });
@@ -962,10 +1007,9 @@ document.addEventListener('DOMContentLoaded', () => {
   btnRefreshRooms.addEventListener('click', () => {
     window.SnowAudio.click();
     window.SnowMulti.refreshRooms();
-    toast('방 목록을 새로고침했습니다.', 'info');
+    toast(t('toastRefreshed'), 'info');
   });
 
-  // Waiting Room Actions
   btnHostStartGame.addEventListener('click', () => {
     window.SnowAudio.click();
     window.SnowMulti.triggerHostStartGame();
@@ -975,15 +1019,14 @@ document.addEventListener('DOMContentLoaded', () => {
     window.SnowMulti.leaveWaitingRoomByUser();
   });
 
-  // In-Game Exit Button
   btnGameExit.addEventListener('click', () => {
     window.SnowAudio.click();
     if (activeMode === 'SINGLE' && singleGameActive) {
-      if (confirm('게임 도중 나가면 1패가 기록됩니다. 정말 나가시겠습니까?')) {
+      if (confirm(t('confirmSingleExit'))) {
         exitSingleMidGame();
       }
     } else if (activeMode === 'MULTI' && window.SnowMulti.isActiveGame()) {
-      if (confirm('경기 도중 나가면 1패가 기록되고 상대방은 부전승을 얻습니다. 나가시겠습니까?')) {
+      if (confirm(t('confirmMultiExit'))) {
         window.SnowMulti.handleSelfSurrenderOrExit();
       }
     } else {
@@ -992,16 +1035,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Browser Back Button Protection
   window.addEventListener('popstate', () => {
     if (activeMode === 'SINGLE' && singleGameActive) {
-      if (confirm('게임 중 뒤로가기를 누르면 1패가 기록됩니다. 나가시겠습니까?')) {
+      if (confirm(t('confirmBackSingle'))) {
         exitSingleMidGame();
       } else {
         try { history.pushState({ inGame: true }, ''); } catch {}
       }
     } else if (activeMode === 'MULTI' && window.SnowMulti.isActiveGame()) {
-      if (confirm('멀티 경기 중 뒤로가기를 누르면 1패가 기록됩니다. 나가시겠습니까?')) {
+      if (confirm(t('confirmBackMulti'))) {
         window.SnowMulti.handleSelfSurrenderOrExit();
       } else {
         try { history.pushState({ inGame: true }, ''); } catch {}
@@ -1009,7 +1051,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Single-mode abrupt close recovery
   window.addEventListener('beforeunload', () => {
     if (activeMode === 'SINGLE' && singleGameActive) {
       singleGameActive = false;
@@ -1018,16 +1059,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // Boot UI with auto-detected device language (KO / ES / EN)
+  applyLanguageUI(I18N.getLang(), false);
+
   const abrupt = window.SnowStorage.consumeAbruptSession();
   if (abrupt) {
     window.SnowStorage.recordOutcome(profile, 'lose');
+    refreshProfileUI();
     setTimeout(() => {
-      toast('이전 게임이 비정상 종료되어 1패가 기록되었습니다.', 'error');
+      toast(t('toastAbruptLoss'), 'error');
     }, 450);
   }
 
-  // Boot UI
-  refreshProfileUI();
   renderGenderMiniPreviews();
   startHeroShowcaseAnimation();
   startBackgroundSnow();

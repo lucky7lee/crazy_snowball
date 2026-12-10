@@ -274,7 +274,8 @@ window.SnowEngine = (() => {
     const count = Math.random() < 0.5 ? 1 : 2;
     const types = ['invincible', 'rapid_fire'];
     for (let i = 0; i < count; i++) {
-      const side = Math.random() < 0.5 ? 'A' : 'B';
+      // Single mode: ALWAYS drop on User's side ('A') only! Multi mode: random side ('A' or 'B').
+      const side = mode === 'SINGLE' ? 'A' : (Math.random() < 0.5 ? 'A' : 'B');
       const type = types[Math.floor(Math.random() * types.length)];
       // Drop 1: 4s~11s into match so players actually enjoy items during action;
       // Drop 2: 16s~34s into match!
@@ -1345,17 +1346,18 @@ window.SnowEngine = (() => {
       return;
     }
 
-    // 0. Grab nearby landed power-up item on own side!
-    const sideItem = items.find((it) => it.side === ch.team && it.fallOffset <= 4);
-    if (sideItem) {
-      const localHero = getMyChar();
-      const heroOnSameSide = localHero && localHero.alive && localHero.team === ch.team;
-      // Give the living human player first dibs for 3.2s on items landing on their own half!
-      const allowAiGrab = !heroOnSameSide || sideItem.age > 3.2;
-      if (allowAiGrab && Math.hypot(sideItem.x - ch.x, sideItem.y - ch.y) < 260) {
-        ch.isPacking = false;
-        steerTowardSmooth(ch, sideItem.x, sideItem.y, cfg.moveSpeed * 1.05, dt);
-        return;
+    // 0. Grab nearby landed power-up item on own side (Multi mode only; in Single mode items are player-exclusive!)
+    if (mode !== 'SINGLE') {
+      const sideItem = items.find((it) => it.side === ch.team && it.fallOffset <= 4);
+      if (sideItem) {
+        const localHero = getMyChar();
+        const heroOnSameSide = localHero && localHero.alive && localHero.team === ch.team;
+        const allowAiGrab = !heroOnSameSide || sideItem.age > 3.2;
+        if (allowAiGrab && Math.hypot(sideItem.x - ch.x, sideItem.y - ch.y) < 260) {
+          ch.isPacking = false;
+          steerTowardSmooth(ch, sideItem.x, sideItem.y, cfg.moveSpeed * 1.05, dt);
+          return;
+        }
       }
     }
 
@@ -1746,11 +1748,13 @@ window.SnowEngine = (() => {
       }
       it.age += dt;
 
-      // Check pickup by any living character on that side
+      // Check pickup: Single mode -> ONLY the human player (role === 'PLAYER') can pick up items!
+      // Multi mode -> any living character on that side can pick up items.
       let pickedBy = null;
       for (let k = 0; k < chars.length; k++) {
         const ch = chars[k];
         if (!ch.alive || ch.team !== it.side) continue;
+        if (mode === 'SINGLE' && ch.role !== 'PLAYER') continue;
         if (Math.hypot(ch.x - it.x, ch.y - it.y) < CHAR_RADIUS + ITEM_RADIUS) {
           pickedBy = ch;
           break;

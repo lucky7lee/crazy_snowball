@@ -17,7 +17,7 @@ window.SnowEngine = (() => {
   const SNOWBALL_RADIUS = 9;
   const ITEM_RADIUS = 19;
   const ITEM_DROP_CHANCE = 0.30; // ~30% of matches spawn 1~2 random items
-  const ITEM_DURATION = 5.0;     // 5 seconds invincible or unlimited throw
+  const ITEM_DURATION = 10.0;    // 10 seconds invincible or unlimited throw
   const PLAYER_SPEED = 240;
   const PLAYER_PACK_TIME = 0.50;
   const PLAYER_THROW_SPEED = 580;
@@ -448,7 +448,7 @@ window.SnowEngine = (() => {
 
     chars.forEach(resolveCharObstacles);
 
-    // Rewarded Ad Starter Boost (Single mode only: 5s Invincible Shield + 5s Unlimited Snowball Throw!)
+    // Rewarded Ad Starter Boost (Single mode only: 10s Invincible Shield + 10s Unlimited Snowball Throw!)
     if (options.starterBoost && mode === 'SINGLE' && chars[0]) {
       chars[0].invincibleTimer = ITEM_DURATION;
       chars[0].rapidFireTimer = ITEM_DURATION;

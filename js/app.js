@@ -814,7 +814,7 @@ document.addEventListener('DOMContentLoaded', () => {
       };
       buttons.push(btnRetry);
 
-      // Rewarded Ad Option (Android App): Watch ad to retry with 5s Invincible + 5s Unlimited Snowballs!
+      // Rewarded Ad Option (Android App): Watch ad to retry with 10s Invincible + 10s Unlimited Snowballs!
       if (hasNativeAds()) {
         const btnRewardRetry = document.createElement('button');
         btnRewardRetry.className = 'btn-reward-gold';

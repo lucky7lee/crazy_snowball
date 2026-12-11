@@ -124,28 +124,28 @@ window.SnowEngine = (() => {
   function getAiConfig(stage) {
     const s = toBaseStage(stage);
     const t = (s - 1) / 29;
-    const curve = Math.pow(t, 0.82);
-    const eliteBoost = s >= 20 ? 0.18 + Math.pow((s - 20) / 10, 1.15) * 0.82 : 0;
+    const curve = Math.pow(t, 0.78);
+    const eliteBoost = s >= 20 ? 0.22 + Math.pow((s - 20) / 10, 1.12) * 0.78 : 0;
 
     return {
       stage: s,
-      moveSpeed: 112 + curve * 96 + eliteBoost * 42,                  // S1:112, S20:187, S30:250
-      packTime: Math.max(0.34, 1.18 - curve * 0.58 - eliteBoost * 0.26),
-      throwSpeed: 365 + curve * 170 + eliteBoost * 105,
-      aimSpread: Math.max(0.012, 0.30 - curve * 0.21 - eliteBoost * 0.078),
-      leadFactor: Math.min(1.0, 0.05 + curve * 0.68 + eliteBoost * 0.27),
-      dodgeSkill: Math.min(0.98, 0.14 + curve * 0.56 + eliteBoost * 0.28),
-      dodgeDetectDist: 145 + curve * 125 + eliteBoost * 80,
-      coverSkill: Math.min(0.96, 0.12 + curve * 0.58 + eliteBoost * 0.26),
-      thinkInterval: Math.max(0.10, 0.56 - curve * 0.34 - eliteBoost * 0.12),
-      postThrowCooldown: Math.max(0.16, 1.35 - curve * 0.88 - eliteBoost * 0.31),
-      losCheck: s >= 8
+      moveSpeed: 136 + curve * 102 + eliteBoost * 46,                  // S1:136, S20:222, S30:284
+      packTime: Math.max(0.28, 0.94 - curve * 0.44 - eliteBoost * 0.22),
+      throwSpeed: 405 + curve * 175 + eliteBoost * 105,
+      aimSpread: Math.max(0.008, 0.21 - curve * 0.145 - eliteBoost * 0.057),
+      leadFactor: Math.min(1.0, 0.18 + curve * 0.60 + eliteBoost * 0.22),
+      dodgeSkill: Math.min(0.99, 0.26 + curve * 0.49 + eliteBoost * 0.24),
+      dodgeDetectDist: 168 + curve * 124 + eliteBoost * 80,
+      coverSkill: Math.min(0.97, 0.22 + curve * 0.52 + eliteBoost * 0.23),
+      thinkInterval: Math.max(0.08, 0.42 - curve * 0.24 - eliteBoost * 0.10),
+      postThrowCooldown: Math.max(0.12, 0.98 - curve * 0.64 - eliteBoost * 0.22),
+      losCheck: s >= 4
     };
   }
 
   /**
-   * Single-mode Allied AI config: ALWAYS strictly 5 stages lower than Enemy AI
-   * across all 120 stages (with proportional 5-stage equivalent offset on Stages 1~5).
+   * Single-mode Allied AI config: strictly 5 stages lower than Enemy AI + supportive handicap
+   * so Allied AI assists the user while alive, rather than carrying the match if the user gets KO'd!
    */
   function getSingleAllyAiConfig(stage) {
     const s = toBaseStage(stage);
@@ -153,25 +153,22 @@ window.SnowEngine = (() => {
     const lowerStage = Math.max(1, s - stageDrop);
     const base = getAiConfig(lowerStage);
     const clampedShortfall = Math.max(0, stageDrop - (s - lowerStage));
-    if (clampedShortfall === 0) {
-      return {
-        ...base,
-        effectiveStage: lowerStage,
-        stageDrop
-      };
-    }
     const clampScale = Math.max(0.70, 1 - clampedShortfall * 0.055);
+
     return {
       ...base,
       effectiveStage: s - stageDrop,
       stageDrop,
-      moveSpeed: base.moveSpeed * clampScale,
-      packTime: base.packTime * (1 + clampedShortfall * 0.065),
-      throwSpeed: base.throwSpeed * clampScale,
-      dodgeSkill: Math.max(0.04, base.dodgeSkill - clampedShortfall * 0.022),
-      coverSkill: Math.max(0.04, base.coverSkill - clampedShortfall * 0.02),
-      aimSpread: Math.min(0.46, base.aimSpread + clampedShortfall * 0.022),
-      postThrowCooldown: base.postThrowCooldown * (1 + clampedShortfall * 0.06)
+      moveSpeed: base.moveSpeed * 0.88 * clampScale,
+      packTime: base.packTime * 1.28 * (1 + clampedShortfall * 0.065),
+      throwSpeed: base.throwSpeed * 0.88 * clampScale,
+      leadFactor: base.leadFactor * 0.52,
+      dodgeSkill: Math.max(0.04, base.dodgeSkill * 0.58 - clampedShortfall * 0.02),
+      coverSkill: Math.max(0.04, base.coverSkill * 0.62 - clampedShortfall * 0.02),
+      aimSpread: Math.min(0.48, base.aimSpread + 0.11 + clampedShortfall * 0.022),
+      thinkInterval: base.thinkInterval * 1.24,
+      postThrowCooldown: base.postThrowCooldown * 1.32 * (1 + clampedShortfall * 0.06),
+      losCheck: lowerStage >= 10
     };
   }
 
@@ -335,6 +332,7 @@ window.SnowEngine = (() => {
       vx: 0,
       vy: 0,
       lean: 0,
+      facingX: 0,
       speedRatio: 0,
       alive: true,
       deadAlpha: 1,
@@ -342,6 +340,8 @@ window.SnowEngine = (() => {
       packing: 0,
       isPacking: false,
       throwAnim: 0,
+      throwDirX: 0,
+      throwDirY: team === 'A' ? -1 : 1,
       walkPhase: Math.random() * Math.PI * 2,
       // Power-up timers (10s invincible / 10s unlimited throw)
       invincibleTimer: 0,
@@ -1060,7 +1060,7 @@ window.SnowEngine = (() => {
       }
 
       if (ch.throwAnim > 0) {
-        ch.throwAnim = Math.max(0, ch.throwAnim - dt * 3.5);
+        ch.throwAnim = Math.max(0, ch.throwAnim - dt * 2.4);
       }
       if (ch.throwMicroCd > 0) {
         ch.throwMicroCd = Math.max(0, ch.throwMicroCd - dt);
@@ -1086,8 +1086,29 @@ window.SnowEngine = (() => {
       } else if (ch.id === 'B0' && mode === 'MULTI_HOST') {
         updateHumanChar(ch, dt, guestInput, () => { guestInput.throwTarget = null; }, false);
       } else {
-        // Single mode: Team B (Enemy 3 AIs) uses enemyAiConfig (stage), Team A (Allied 2 AIs) uses allyAiConfig (1~2 stages lower)
-        const cfg = ch.team === 'B' ? enemyAiConfig : allyAiConfig;
+        // Single mode: Enemy AI uses full stage strength; Allied AI uses supportive lower tier.
+        // If the user (A0) is KO'd in Single Mode, Enemy AI presses the advantage while Allied AI loses morale
+        // so the user's own survival and play determine victory!
+        let cfg = ch.team === 'B' ? enemyAiConfig : allyAiConfig;
+        if (mode === 'SINGLE' && chars[0] && !chars[0].alive) {
+          if (ch.team === 'B') {
+            cfg = {
+              ...cfg,
+              packTime: Math.max(0.24, cfg.packTime * 0.85),
+              aimSpread: Math.max(0.008, cfg.aimSpread * 0.72),
+              postThrowCooldown: Math.max(0.10, cfg.postThrowCooldown * 0.80),
+              dodgeSkill: Math.min(0.99, cfg.dodgeSkill + 0.10)
+            };
+          } else {
+            cfg = {
+              ...cfg,
+              packTime: cfg.packTime * 1.25,
+              aimSpread: Math.min(0.54, cfg.aimSpread + 0.09),
+              dodgeSkill: Math.max(0.02, cfg.dodgeSkill * 0.55),
+              postThrowCooldown: cfg.postThrowCooldown * 1.32
+            };
+          }
+        }
         updateAiChar(ch, dt, cfg);
       }
     });
@@ -1161,6 +1182,21 @@ window.SnowEngine = (() => {
       moveCharacterSmooth(ch, 0, 0, PLAYER_SPEED, dt, 18);
       ch.packing += dt / PLAYER_PACK_TIME;
       ch.aiPackSoundTick += dt;
+      if (Math.random() < dt * 16) {
+        // Swirling snow flecks pulled inward toward character's hands while packing!
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 16 + Math.random() * 14;
+        particles.push({
+          x: ch.x + Math.cos(ang) * rad,
+          y: ch.y + 8 + Math.sin(ang) * rad * 0.65,
+          vx: -Math.cos(ang) * 46,
+          vy: -Math.sin(ang) * 32 - 8,
+          r: 2.0 + Math.random() * 2.2,
+          color: Math.random() < 0.65 ? '#ffffff' : '#bae6fd',
+          life: 0.34,
+          maxLife: 0.34
+        });
+      }
       if (playLocalAudio && ch.aiPackSoundTick >= 0.15) {
         ch.aiPackSoundTick = 0;
         window.SnowAudio.packTick(ch.packing);
@@ -1678,15 +1714,31 @@ window.SnowEngine = (() => {
     const targetRatio = Math.min(1, speed / Math.max(80, maxSpeed));
     ch.speedRatio += (targetRatio - ch.speedRatio) * (1 - Math.exp(-12 * dt));
 
-    // Smooth body lean into horizontal turns
-    const targetLean = Math.max(-0.14, Math.min(0.14, (ch.vx / Math.max(100, maxSpeed)) * 0.12));
-    ch.lean += (targetLean - ch.lean) * (1 - Math.exp(-10 * dt));
+    // Smooth body lean & horizontal facing into turns
+    const targetLean = Math.max(-0.18, Math.min(0.18, (ch.vx / Math.max(100, maxSpeed)) * 0.16));
+    ch.lean += (targetLean - ch.lean) * (1 - Math.exp(-11 * dt));
+
+    const targetFacing = Math.abs(ch.vx) > 14 ? Math.max(-1, Math.min(1, ch.vx / Math.max(85, maxSpeed))) : 0;
+    ch.facingX += (targetFacing - ch.facingX) * (1 - Math.exp(-9 * dt));
 
     if (speed > 10) {
-      ch.walkPhase += dt * (4.5 + speed * 0.048);
-      if (Math.random() < dt * 6.5) {
+      ch.walkPhase += dt * (6.2 + speed * 0.056);
+      if (Math.random() < dt * 7.5) {
         footprints.push({ x: ch.x + (Math.random() - 0.5) * 9, y: ch.y + 21, life: 1.4 });
         if (footprints.length > 75) footprints.shift();
+      }
+      // Lively heel snow dust puffs while running!
+      if (speed > 44 && Math.random() < dt * (ch.role === 'PLAYER' ? 14 : 6)) {
+        particles.push({
+          x: ch.x - (ch.vx / speed) * 8 + (Math.random() - 0.5) * 10,
+          y: ch.y + 20 + (Math.random() - 0.5) * 4,
+          vx: -(ch.vx / speed) * (20 + Math.random() * 26) + (Math.random() - 0.5) * 18,
+          vy: -14 - Math.random() * 18,
+          r: 2.4 + Math.random() * 2.4,
+          color: '#eff8ff',
+          life: 0.32,
+          maxLife: 0.32
+        });
       }
     }
   }
@@ -1795,19 +1847,42 @@ window.SnowEngine = (() => {
     const dx = targetX - ch.x;
     const dy = targetY - ch.y;
     const dist = Math.hypot(dx, dy) || 1;
-    const vx = (dx / dist) * speed;
-    const vy = (dy / dist) * speed;
+    const ndx = dx / dist;
+    const ndy = dy / dist;
+    ch.throwDirX = ndx;
+    ch.throwDirY = ndy;
+    const vx = ndx * speed;
+    const vy = ndy * speed;
 
     snowballs.push({
       id: nextSnowballId++,
       team: ch.team,
-      x: ch.x + (dx / dist) * 20,
-      y: ch.y + (dy / dist) * 20,
+      x: ch.x + ndx * 20,
+      y: ch.y + ndy * 20,
       vx,
       vy,
       life: 2.8,
       whizzed: false
     });
+
+    // Crisp snow puff burst from throwing hand on release!
+    for (let i = 0; i < 6; i++) {
+      const spread = (Math.random() - 0.5) * 1.1;
+      const cos = Math.cos(spread);
+      const sin = Math.sin(spread);
+      const rvx = (ndx * cos - ndy * sin) * (55 + Math.random() * 55);
+      const rvy = (ndx * sin + ndy * cos) * (55 + Math.random() * 55);
+      particles.push({
+        x: ch.x + ndx * 16,
+        y: ch.y + ndy * 16,
+        vx: rvx,
+        vy: rvy,
+        r: 2.2 + Math.random() * 2.2,
+        color: i % 2 === 0 ? '#ffffff' : '#93d5ff',
+        life: 0.28,
+        maxLife: 0.28
+      });
+    }
 
     window.SnowAudio.throwSnow(ch === getMyChar());
   }
@@ -2060,9 +2135,12 @@ window.SnowEngine = (() => {
             walkPhase: ch.walkPhase,
             speedRatio: ch.speedRatio,
             lean: ch.lean,
+            facingX: ch.facingX || 0,
             packing: ch.packing,
             hasSnowball: ch.hasSnowball || ch.rapidFireTimer > 0,
             throwAnim: ch.throwAnim,
+            throwDirX: ch.throwDirX || 0,
+            throwDirY: isGuestView() ? -(ch.throwDirY || 1) : (ch.throwDirY || -1),
             deadAlpha: ch.deadAlpha
           });
 

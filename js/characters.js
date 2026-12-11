@@ -143,13 +143,34 @@ window.SnowChars = (() => {
     const walkPhase = opts.walkPhase || 0;
     const speedRatio = opts.speedRatio !== undefined ? opts.speedRatio : (opts.isMoving ? 1 : 0);
     const lean = opts.lean || 0;
+    const facingX = opts.facingX || 0;
     const packing = opts.packing || 0;
     const hasSnowball = Boolean(opts.hasSnowball);
     const throwAnim = opts.throwAnim || 0;
+    const throwDirX = opts.throwDirX || 0;
+    const throwDirY = opts.throwDirY !== undefined ? opts.throwDirY : -1;
     const deadAlpha = opts.deadAlpha !== undefined ? opts.deadAlpha : 1;
     const team = opts.team || null;
     const isPlayer = Boolean(opts.isPlayer);
     const now = Date.now();
+
+    const isThrowing = throwAnim > 0.04;
+    const isPacking = !isThrowing && packing > 0.02 && !hasSnowball;
+    const isRunning = !isPacking && speedRatio > 0.12;
+    const mood = deadAlpha < 1
+      ? 'dizzy'
+      : isThrowing
+      ? 'throw'
+      : isPacking
+      ? 'pack'
+      : isRunning
+      ? 'run'
+      : 'idle';
+    const gazeX = isThrowing
+      ? throwDirX * 2.0
+      : isRunning
+      ? facingX * 1.9
+      : 0;
 
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, deadAlpha));
@@ -208,33 +229,43 @@ window.SnowChars = (() => {
     }
     ctx.restore();
 
-    // ---- Organic Breathing, Smooth Stride Bob, Squash & Lean ----
+    // ---- Organic Breathing, Lively Stride Hop, Packing Crouch, Throw Lunge & Squash ----
     const idleBreath = Math.sin(now * 0.0042 + x * 0.05);
-    const runBob = Math.abs(Math.sin(walkPhase)) * -3.6 * speedRatio;
-    const idleBob = idleBreath * 1.15 * (1 - speedRatio);
-    const crouchY = packing > 0 ? 3.8 * Math.min(1, packing * 2.5) : 0;
+    const packPat = Math.sin(now * 0.036);
+    const runBob = isRunning ? Math.abs(Math.sin(walkPhase)) * -5.8 * speedRatio : 0;
+    const idleBob = !isRunning && !isPacking && !isThrowing ? idleBreath * 1.3 : 0;
+    const crouchY = isPacking ? 7.2 * Math.min(1, packing * 2.8) + Math.abs(packPat) * 0.9 : 0;
 
-    // Gentle squash & stretch
+    // Punchy forward lunge during throw!
+    const throwPulse = isThrowing ? Math.sin(throwAnim * Math.PI) : 0;
+    const throwLungeX = throwDirX * throwPulse * 6.5;
+    const throwLungeY = throwDirY * throwPulse * 5.2;
+
+    // Expressive squash & stretch
     let sx = 1;
     let sy = 1;
-    if (packing > 0) {
-      sx = 1.06;
-      sy = 0.93;
-    } else if (throwAnim > 0.2) {
-      sx = 0.95;
-      sy = 1.05;
-    } else if (speedRatio > 0.15) {
-      const bounce = Math.sin(walkPhase * 2) * 0.035 * speedRatio;
+    if (isPacking) {
+      sx = 1.13 + packPat * 0.026;
+      sy = 0.85 - packPat * 0.026;
+    } else if (isThrowing) {
+      sx = 0.90 + (1 - throwPulse) * 0.10;
+      sy = 1.12 - (1 - throwPulse) * 0.12;
+    } else if (isRunning) {
+      const bounce = Math.sin(walkPhase * 2) * 0.062 * speedRatio;
       sx = 1 - bounce;
       sy = 1 + bounce;
     } else {
-      sx = 1 + idleBreath * 0.014;
-      sy = 1 - idleBreath * 0.014;
+      sx = 1 + idleBreath * 0.016;
+      sy = 1 - idleBreath * 0.016;
     }
 
-    const totalTilt = lean + Math.sin(walkPhase) * 0.055 * speedRatio;
+    const totalTilt = isPacking
+      ? packPat * 0.075
+      : isThrowing
+      ? lean + (throwDirX * 0.25 - 0.14) * throwPulse
+      : lean * 1.18 + Math.sin(walkPhase) * 0.115 * speedRatio;
 
-    ctx.translate(0, runBob + idleBob + crouchY);
+    ctx.translate(throwLungeX, runBob + idleBob + crouchY + throwLungeY);
     ctx.rotate(totalTilt);
     ctx.scale(sx, sy);
 
@@ -250,26 +281,64 @@ window.SnowChars = (() => {
       ctx.restore();
     }
 
-    // ---- Cute Winter Boots ----
-    const footSwing = Math.sin(walkPhase) * 3.8 * speedRatio;
+    // ---- Lively Winter Boots (Alternating Running Stride / Squat Stance / Pitch Stance) ----
     const bootColor = spec.heroVariant === 'female' ? '#a63a62' : '#334461';
-    ctx.fillStyle = bootColor;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.ellipse(-6.3, 17 + footSwing * 0.5, 5.2, 3.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(6.3, 17 - footSwing * 0.5, 5.2, 3.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // Little fluffy white boot cuffs
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.ellipse(-6.3, 15.1 + footSwing * 0.5, 4.4, 2.0, 0, 0, Math.PI * 2);
-    ctx.ellipse(6.3, 15.1 - footSwing * 0.5, 4.4, 2.0, 0, 0, Math.PI * 2);
-    ctx.fill();
+    let lx = -6.3;
+    let ly = 17.0;
+    let lRot = 0;
+    let rx = 6.3;
+    let ry = 17.0;
+    let rRot = 0;
+
+    if (isPacking) {
+      // Wide stable squatting stance while packing snow
+      lx = -8.4;
+      ly = 16.4;
+      lRot = -0.26;
+      rx = 8.4;
+      ry = 16.4;
+      rRot = 0.26;
+    } else if (isThrowing) {
+      // Dynamic pitching stance: front foot plants, back foot kicks slightly
+      lx = -7.6 - throwPulse * 1.4;
+      ly = 16.6 - throwPulse * 1.6;
+      lRot = -0.22 * throwPulse;
+      rx = 7.8 + throwPulse * 2.4;
+      ry = 17.6 + throwPulse * 1.5;
+      rRot = 0.34 * throwPulse;
+    } else if (isRunning) {
+      // Crisp alternating running leg cycle!
+      const sinL = Math.sin(walkPhase);
+      const cosL = Math.cos(walkPhase);
+      const sinR = -sinL;
+      const cosR = -cosL;
+      lx = -6.3 + cosL * 3.8 * speedRatio;
+      ly = 17.2 - Math.max(0, sinL) * 6.8 * speedRatio + Math.max(0, -sinL) * 1.6 * speedRatio;
+      lRot = sinL * 0.36 * speedRatio;
+      rx = 6.3 + cosR * 3.8 * speedRatio;
+      ry = 17.2 - Math.max(0, sinR) * 6.8 * speedRatio + Math.max(0, -sinR) * 1.6 * speedRatio;
+      rRot = sinR * 0.36 * speedRatio;
+    }
+
+    const drawBoot = (bx, by, brot) => {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(brot);
+      ctx.fillStyle = bootColor;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.35;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 5.4, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(0, -1.9, 4.5, 2.0, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    drawBoot(lx, ly, lRot);
+    drawBoot(rx, ry, rRot);
 
     // ---- Stylish Winter Parka / Princess Coat with Soft Shading ----
     const coatColor = spec.coat || spec.body || '#4ea8de';
@@ -385,70 +454,122 @@ window.SnowChars = (() => {
       ctx.restore();
     }
 
-    // ---- Arms & Mittens ----
-    const armAngleL = packing > 0 ? 0.58 : Math.sin(walkPhase) * 0.28 * speedRatio + 0.14;
-    const armAngleR = throwAnim > 0
-      ? -1.45 * throwAnim
-      : packing > 0
-      ? -0.58
+    // ---- Expressive Arms, Mittens, Snowball & Throw Swoosh Arc ----
+    // Throw arc sweeps briskly from raised wind-up (-2.45 rad) forward into snappy follow-through (+0.85 rad)!
+    const throwSwingAngle = isThrowing
+      ? (-2.45 + (1 - throwAnim) * 3.35)
+      : 0;
+
+    const armAngleL = isPacking
+      ? -0.82 + packPat * 0.24
+      : isThrowing
+      ? 0.25 + throwPulse * 0.85
       : hasSnowball
-      ? -0.72
-      : -Math.sin(walkPhase) * 0.28 * speedRatio - 0.14;
+      ? 0.34 + Math.sin(walkPhase) * 0.48 * speedRatio
+      : Math.sin(walkPhase) * 0.64 * speedRatio + 0.16;
+
+    const armAngleR = isThrowing
+      ? throwSwingAngle
+      : isPacking
+      ? 0.82 + packPat * 0.24
+      : hasSnowball
+      ? -2.18 + Math.sin(now * 0.01) * 0.08 + Math.sin(walkPhase) * 0.14 * speedRatio
+      : -Math.sin(walkPhase) * 0.64 * speedRatio - 0.16;
+
+    // Crisp motion swoosh arc tracing the right throwing arm!
+    if (isThrowing && throwAnim > 0.20) {
+      ctx.save();
+      ctx.globalAlpha *= Math.min(1, (throwAnim - 0.16) * 1.45);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(11, 3, 17, -Math.PI * 0.42, Math.PI * 0.65);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(86, 198, 255, 0.80)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(11, 3, 21.5, -Math.PI * 0.35, Math.PI * 0.55);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Left arm
     ctx.save();
-    ctx.translate(-12.6, 3.8);
+    ctx.translate(isPacking ? -10.8 : -12.6, isPacking ? 5.2 : 3.8);
     ctx.rotate(armAngleL);
     ctx.fillStyle = coatColor;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(-3.4, 0, 6.4, 9.8, 3.4);
+    ctx.roundRect(-3.4, 0, 6.4, 10.2, 3.4);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(-0.2, 9.4, 3.3, 0, Math.PI * 2);
+    ctx.arc(-0.2, 9.8, 3.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
 
     // Right arm
     ctx.save();
-    ctx.translate(12.6, 3.8);
+    ctx.translate(isPacking ? 10.8 : 12.6, isPacking ? 5.2 : 3.8);
     ctx.rotate(armAngleR);
     ctx.fillStyle = coatColor;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(-3.0, 0, 6.4, 9.8, 3.4);
+    ctx.roundRect(-3.0, 0, 6.4, 10.2, 3.4);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(0.2, 9.4, 3.3, 0, Math.PI * 2);
+    ctx.arc(0.2, 9.8, 3.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Snowball held in hand
-    if (hasSnowball) {
-      drawMiniSnowball(ctx, 2.2, 11.4, 6.4);
+    // Glossy snowball held proudly up in raised throwing hand!
+    if (hasSnowball && !isThrowing) {
+      drawMiniSnowball(ctx, 1.8, 12.2, 7.2);
     }
     ctx.restore();
 
-    // Packing snowball in front
-    if (packing > 0 && !hasSnowball) {
-      drawMiniSnowball(ctx, 0, 12.2, 2.6 + packing * 4.4);
+    // Packing snowball right between the two patting mittens (visibly growing + glistening!)
+    if (isPacking) {
+      const packR = 3.8 + packing * 5.6 + Math.abs(packPat) * 0.5;
+      drawMiniSnowball(ctx, 0, 12.8 + packPat * 0.7, packR);
+
+      // Tiny sparkling snow-molding flecks around the hands!
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      for (let k = 0; k < 3; k++) {
+        const a = now * 0.012 + k * ((Math.PI * 2) / 3);
+        const fx = Math.cos(a) * (packR + 5.2);
+        const fy = 12.5 + Math.sin(a) * (packR * 0.65 + 3.0);
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
-    // ---- HEAD & HAIR / EARS / ACCESSORIES ----
+    // ---- HEAD & HAIR / EARS / ACCESSORIES (with dynamic nod/tilt & mood expression!) ----
     ctx.save();
-    ctx.translate(0, -13.2);
+    const headDrop = isPacking ? 2.4 : isThrowing ? -1.4 * throwPulse : 0;
+    const headTilt = isPacking
+      ? packPat * 0.06
+      : isThrowing
+      ? throwDirX * 0.14 * throwPulse
+      : facingX * 0.06;
+    ctx.translate(gazeX * 0.45, -13.2 + headDrop);
+    ctx.rotate(headTilt);
 
     if (spec.kind === 'human') {
-      drawHumanHead(ctx, spec, deadAlpha < 1);
+      drawHumanHead(ctx, spec, mood, gazeX);
     } else {
-      drawAnimalHead(ctx, spec, deadAlpha < 1);
+      drawAnimalHead(ctx, spec, mood, gazeX);
     }
 
     drawHat(ctx, spec);
@@ -507,20 +628,25 @@ window.SnowChars = (() => {
     ctx.restore();
   }
 
-  function drawCuteFace(ctx, cheekColor, eyeColor, isDizzy, beakColor = null, noseColor = null, eyeGlow = null, isFemaleHero = false) {
+  function drawCuteFace(ctx, cheekColor, eyeColor, mood, beakColor = null, noseColor = null, eyeGlow = null, isFemaleHero = false, gazeX = 0) {
+    const isDizzy = mood === 'dizzy' || mood === true;
+    const isPack = mood === 'pack';
+    const isThrow = mood === 'throw';
+    const isRun = mood === 'run';
+
     // Soft rosy cheeks with tiny anime highlight dot for extra cuteness!
     ctx.save();
     ctx.fillStyle = cheekColor || '#ff8fab';
-    ctx.globalAlpha *= 0.62;
+    ctx.globalAlpha *= isPack || isThrow ? 0.78 : 0.62;
     ctx.beginPath();
-    ctx.ellipse(-8.3, 3.8, 3.6, 2.2, 0, 0, Math.PI * 2);
-    ctx.ellipse(8.3, 3.8, 3.6, 2.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(-8.3 + gazeX * 0.25, 3.8, 3.7, 2.3, 0, 0, Math.PI * 2);
+    ctx.ellipse(8.3 + gazeX * 0.25, 3.8, 3.7, 2.3, 0, 0, Math.PI * 2);
     ctx.fill();
     if (isFemaleHero) {
       ctx.fillStyle = 'rgba(255,255,255,0.65)';
       ctx.beginPath();
-      ctx.arc(-9.2, 3.3, 0.85, 0, Math.PI * 2);
-      ctx.arc(7.4, 3.3, 0.85, 0, Math.PI * 2);
+      ctx.arc(-9.2 + gazeX * 0.25, 3.3, 0.85, 0, Math.PI * 2);
+      ctx.arc(7.4 + gazeX * 0.25, 3.3, 0.85, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -543,32 +669,58 @@ window.SnowChars = (() => {
       return;
     }
 
-    // Glossy sparkling anime eyes
-    [-5.5, 5.5].forEach((ex) => {
-      ctx.fillStyle = eyeColor || '#1e2c44';
-      ctx.beginPath();
-      ctx.ellipse(ex, 0.2, isFemaleHero ? 2.95 : 2.8, isFemaleHero ? 3.45 : 3.25, 0, 0, Math.PI * 2);
-      ctx.fill();
+    // Occasional cute natural blink when idle!
+    const blinkCycle = (Date.now() % 3600);
+    const isBlinking = mood === 'idle' && blinkCycle > 3470;
 
-      // Colorful lower iris glow
-      ctx.fillStyle = eyeGlow || 'rgba(130, 195, 255, 0.42)';
-      ctx.save();
-      ctx.globalAlpha *= 0.55;
+    if (isPack) {
+      // Cute focused "> <" effort eyes while packing snowball!
+      ctx.strokeStyle = eyeColor || '#1e2c44';
+      ctx.lineWidth = 2.1;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.ellipse(ex, 1.8, 1.85, 1.15, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      ctx.moveTo(-7.6, -1.5); ctx.lineTo(-3.8, 0.3); ctx.lineTo(-7.6, 2.1);
+      ctx.moveTo(7.6, -1.5);  ctx.lineTo(3.8, 0.3);  ctx.lineTo(7.6, 2.1);
+      ctx.stroke();
+    } else if (isBlinking) {
+      ctx.strokeStyle = eyeColor || '#1e2c44';
+      ctx.lineWidth = 2.0;
+      ctx.lineCap = 'round';
+      [-5.5, 5.5].forEach((ex) => {
+        ctx.beginPath();
+        ctx.arc(ex, 0.8, 2.6, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.stroke();
+      });
+    } else {
+      // Glossy sparkling anime eyes (with directional gaze while moving/throwing!)
+      [-5.5, 5.5].forEach((ex) => {
+        const px = ex + gazeX * 0.55;
+        ctx.fillStyle = eyeColor || '#1e2c44';
+        ctx.beginPath();
+        ctx.ellipse(px, 0.2, isFemaleHero ? 2.95 : 2.8, isThrow ? 3.65 : (isFemaleHero ? 3.45 : 3.25), 0, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Twin / triple white starlight sparkles!
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(ex - 0.95, -1.1, 1.28, 0, Math.PI * 2);
-      ctx.arc(ex + 1.0, 1.25, 0.6, 0, Math.PI * 2);
-      if (isFemaleHero) {
-        ctx.arc(ex + 0.85, -1.5, 0.48, 0, Math.PI * 2);
-      }
-      ctx.fill();
-    });
+        // Colorful lower iris glow
+        ctx.fillStyle = eyeGlow || 'rgba(130, 195, 255, 0.42)';
+        ctx.save();
+        ctx.globalAlpha *= 0.55;
+        ctx.beginPath();
+        ctx.ellipse(px, 1.8, 1.85, 1.15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Twin / triple white starlight sparkles!
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(px - 0.95, -1.1, 1.28, 0, Math.PI * 2);
+        ctx.arc(px + 1.0, 1.25, 0.6, 0, Math.PI * 2);
+        if (isFemaleHero) {
+          ctx.arc(px + 0.85, -1.5, 0.48, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      });
+    }
 
     if (beakColor) {
       ctx.fillStyle = beakColor;
@@ -577,7 +729,7 @@ window.SnowChars = (() => {
       ctx.beginPath();
       ctx.moveTo(-3.1, 2.1);
       ctx.lineTo(3.1, 2.1);
-      ctx.lineTo(0, 6.2);
+      ctx.lineTo(0, isThrow ? 7.2 : 6.2);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -586,12 +738,43 @@ window.SnowChars = (() => {
       ctx.beginPath();
       ctx.ellipse(0, 2.4, 2.3, 1.65, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#2d3a4b';
-      ctx.lineWidth = 1.3;
+      if (isThrow) {
+        ctx.fillStyle = '#ff6b8b';
+        ctx.beginPath();
+        ctx.ellipse(0, 5.4, 2.2, 2.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = '#2d3a4b';
+        ctx.lineWidth = 1.3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(-1.8, 4.5, 1.8, 0.15, Math.PI - 0.15);
+        ctx.arc(1.8, 4.5, 1.8, 0.15, Math.PI - 0.15);
+        ctx.stroke();
+      }
+    } else if (isThrow) {
+      // Energetic happy "Hyaa!" open mouth when throwing!
+      ctx.fillStyle = '#f25c7a';
+      ctx.strokeStyle = '#b93654';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(gazeX * 0.25, 3.8, 2.9, 0.08, Math.PI - 0.08);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (isPack) {
+      // Cute determined little "o" effort mouth while molding snow!
+      ctx.fillStyle = '#e05780';
+      ctx.beginPath();
+      ctx.ellipse(0, 5.1, 1.6, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (isRun) {
+      // Lively bright open smile while running!
+      ctx.strokeStyle = isFemaleHero ? '#e05780' : '#d95d79';
+      ctx.lineWidth = 1.75;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(-1.8, 4.5, 1.8, 0.15, Math.PI - 0.15);
-      ctx.arc(1.8, 4.5, 1.8, 0.15, Math.PI - 0.15);
+      ctx.arc(gazeX * 0.25, 3.3, 3.0, 0.12, Math.PI - 0.12);
       ctx.stroke();
     } else {
       ctx.strokeStyle = isFemaleHero ? '#e05780' : '#d95d79';
@@ -603,7 +786,8 @@ window.SnowChars = (() => {
     }
   }
 
-  function drawHumanHead(ctx, spec, isDizzy) {
+  function drawHumanHead(ctx, spec, mood, gazeX = 0) {
+    const isDizzy = mood === 'dizzy' || mood === true;
     const hair = spec.hair || '#4a352a';
     const style = spec.hairStyle || 'short';
     const isFemaleHero = spec.heroVariant === 'female';
@@ -765,10 +949,10 @@ window.SnowChars = (() => {
       ctx.stroke();
     }
 
-    drawCuteFace(ctx, spec.cheek, spec.eyeColor || '#1e2c44', isDizzy, null, null, spec.eyeGlow, isFemaleHero);
+    drawCuteFace(ctx, spec.cheek, spec.eyeColor || '#1e2c44', mood, null, null, spec.eyeGlow, isFemaleHero, gazeX);
   }
 
-  function drawAnimalHead(ctx, spec, isDizzy) {
+  function drawAnimalHead(ctx, spec, mood, gazeX = 0) {
     const kind = spec.kind;
     const headCol = spec.head || '#ffffff';
     const accent = spec.accent || '#ffb703';
@@ -904,7 +1088,7 @@ window.SnowChars = (() => {
 
     const isBeak = kind === 'bird' || kind === 'penguin' || kind === 'owl';
     const noseCol = kind === 'koala' ? '#343a40' : kind === 'deer' ? '#e63946' : kind === 'bear' || kind === 'panda' || kind === 'puppy' || kind === 'seal' || kind === 'fox' ? '#3d2c2e' : null;
-    drawCuteFace(ctx, spec.cheek, '#1e2c44', isDizzy, isBeak ? '#ff9f1c' : null, isBeak ? null : noseCol);
+    drawCuteFace(ctx, spec.cheek, '#1e2c44', mood, isBeak ? '#ff9f1c' : null, isBeak ? null : noseCol, null, false, gazeX);
   }
 
   function drawHat(ctx, spec) {

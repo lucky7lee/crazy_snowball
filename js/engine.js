@@ -124,22 +124,22 @@ window.SnowEngine = (() => {
   function getAiConfig(stage) {
     const s = toBaseStage(stage);
     const t = (s - 1) / 29;
-    const curve = Math.pow(t, 0.78);
-    const eliteBoost = s >= 20 ? 0.22 + Math.pow((s - 20) / 10, 1.12) * 0.78 : 0;
+    const curve = Math.pow(t, 0.80);
+    const eliteBoost = s >= 20 ? 0.20 + Math.pow((s - 20) / 10, 1.13) * 0.80 : 0;
 
     return {
       stage: s,
-      moveSpeed: 136 + curve * 102 + eliteBoost * 46,                  // S1:136, S20:222, S30:284
-      packTime: Math.max(0.28, 0.94 - curve * 0.44 - eliteBoost * 0.22),
-      throwSpeed: 405 + curve * 175 + eliteBoost * 105,
-      aimSpread: Math.max(0.008, 0.21 - curve * 0.145 - eliteBoost * 0.057),
-      leadFactor: Math.min(1.0, 0.18 + curve * 0.60 + eliteBoost * 0.22),
-      dodgeSkill: Math.min(0.99, 0.26 + curve * 0.49 + eliteBoost * 0.24),
-      dodgeDetectDist: 168 + curve * 124 + eliteBoost * 80,
-      coverSkill: Math.min(0.97, 0.22 + curve * 0.52 + eliteBoost * 0.23),
-      thinkInterval: Math.max(0.08, 0.42 - curve * 0.24 - eliteBoost * 0.10),
-      postThrowCooldown: Math.max(0.12, 0.98 - curve * 0.64 - eliteBoost * 0.22),
-      losCheck: s >= 4
+      moveSpeed: 128 + curve * 98 + eliteBoost * 44,                   // S1:128, S20:210, S30:270
+      packTime: Math.max(0.30, 1.02 - curve * 0.48 - eliteBoost * 0.24),
+      throwSpeed: 390 + curve * 172 + eliteBoost * 102,
+      aimSpread: Math.max(0.010, 0.24 - curve * 0.165 - eliteBoost * 0.065),
+      leadFactor: Math.min(0.98, 0.14 + curve * 0.61 + eliteBoost * 0.23),
+      dodgeSkill: Math.min(0.97, 0.22 + curve * 0.50 + eliteBoost * 0.25),
+      dodgeDetectDist: 160 + curve * 124 + eliteBoost * 80,
+      coverSkill: Math.min(0.96, 0.19 + curve * 0.54 + eliteBoost * 0.23),
+      thinkInterval: Math.max(0.09, 0.46 - curve * 0.26 - eliteBoost * 0.11),
+      postThrowCooldown: Math.max(0.14, 1.08 - curve * 0.70 - eliteBoost * 0.24),
+      losCheck: s >= 5
     };
   }
 
@@ -159,15 +159,15 @@ window.SnowEngine = (() => {
       ...base,
       effectiveStage: s - stageDrop,
       stageDrop,
-      moveSpeed: base.moveSpeed * 0.88 * clampScale,
-      packTime: base.packTime * 1.28 * (1 + clampedShortfall * 0.065),
-      throwSpeed: base.throwSpeed * 0.88 * clampScale,
-      leadFactor: base.leadFactor * 0.52,
-      dodgeSkill: Math.max(0.04, base.dodgeSkill * 0.58 - clampedShortfall * 0.02),
-      coverSkill: Math.max(0.04, base.coverSkill * 0.62 - clampedShortfall * 0.02),
-      aimSpread: Math.min(0.48, base.aimSpread + 0.11 + clampedShortfall * 0.022),
-      thinkInterval: base.thinkInterval * 1.24,
-      postThrowCooldown: base.postThrowCooldown * 1.32 * (1 + clampedShortfall * 0.06),
+      moveSpeed: base.moveSpeed * 0.89 * clampScale,
+      packTime: base.packTime * 1.25 * (1 + clampedShortfall * 0.065),
+      throwSpeed: base.throwSpeed * 0.89 * clampScale,
+      leadFactor: base.leadFactor * 0.54,
+      dodgeSkill: Math.max(0.04, base.dodgeSkill * 0.60 - clampedShortfall * 0.02),
+      coverSkill: Math.max(0.04, base.coverSkill * 0.64 - clampedShortfall * 0.02),
+      aimSpread: Math.min(0.47, base.aimSpread + 0.10 + clampedShortfall * 0.022),
+      thinkInterval: base.thinkInterval * 1.22,
+      postThrowCooldown: base.postThrowCooldown * 1.28 * (1 + clampedShortfall * 0.06),
       losCheck: lowerStage >= 10
     };
   }

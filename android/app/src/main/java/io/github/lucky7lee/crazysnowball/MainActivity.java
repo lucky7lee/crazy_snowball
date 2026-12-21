@@ -8,8 +8,6 @@ import android.content.IntentSender;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
-import android.util.DisplayMetrics;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -22,20 +20,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
 import android.widget.Toast;
 
-import com.google.android.gms.ads.AdError;
-import com.google.android.gms.ads.AdRequest;
-import com.google.android.gms.ads.AdSize;
-import com.google.android.gms.ads.AdView;
-import com.google.android.gms.ads.FullScreenContentCallback;
-import com.google.android.gms.ads.LoadAdError;
-import com.google.android.gms.ads.MobileAds;
-import com.google.android.gms.ads.interstitial.InterstitialAd;
-import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
-import com.google.android.gms.ads.rewarded.RewardedAd;
-import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 import com.google.android.play.core.appupdate.AppUpdateManager;
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory;
 import com.google.android.play.core.appupdate.AppUpdateOptions;
@@ -53,13 +39,10 @@ import java.net.URL;
 import java.util.Locale;
 
 /**
- * Crazy Snowball — Native Android Wrapper Activity
- * Includes:
- * 1) Permanent Dual Automatic Update Check on every launch (Google Play IMMEDIATE + remote version.json)
- * 2) Full Google AdMob Integration:
- *    - Adaptive Banner Ad (dedicated bottom container, never overlaps game UI)
- *    - Interstitial Ad (preloaded, shown at natural match breaks with safe JS callback)
- *    - Rewarded Ad (preloaded, grants 5s Invincible + 5s Unlimited Snowball boost in Single Mode)
+ * Crazy Snowball — Native Android Wrapper Activity (Ad-Free Closed Testing Build)
+ * Permanently embeds Dual Automatic Update Checking on every launch:
+ * 1) Primary: Google Play In-App Updates API (IMMEDIATE flow + onResume resume + Play Store fallback)
+ * 2) Secondary: Remote version.json check for direct sideload APK installations
  */
 public class MainActivity extends Activity {
 
@@ -69,13 +52,6 @@ public class MainActivity extends Activity {
     private static final int REQ_CODE_PLAY_UPDATE = 2048;
 
     private WebView webView;
-    private FrameLayout bannerContainer;
-    private AdView bannerAdView;
-    private InterstitialAd interstitialAd;
-    private RewardedAd rewardedAd;
-    private boolean isLoadingInterstitial = false;
-    private boolean isLoadingRewarded = false;
-
     private AppUpdateManager appUpdateManager;
     private boolean updatePromptHandledThisSession = false;
     private long lastBackPressTime = 0;
@@ -117,188 +93,6 @@ public class MainActivity extends Activity {
             appLang = "en";
         }
     }
-
-    // ==================== GOOGLE ADMOB (BANNER / INTERSTITIAL / REWARDED) ====================
-
-    private void initAdMob() {
-        try {
-            MobileAds.initialize(this, initializationStatus -> runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                loadBannerAd();
-                loadInterstitialAd();
-                loadRewardedAd();
-            }));
-        } catch (Exception ignored) {
-        }
-    }
-
-    private AdSize getAdaptiveBannerSize() {
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        float density = dm.density > 0 ? dm.density : 1.0f;
-        int adWidth = Math.max(320, (int) (dm.widthPixels / density));
-        return AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, adWidth);
-    }
-
-    private void loadBannerAd() {
-        if (bannerContainer == null || isFinishing() || isDestroyed()) return;
-        try {
-            if (bannerAdView != null) {
-                bannerContainer.removeAllViews();
-                bannerAdView.destroy();
-            }
-            bannerAdView = new AdView(this);
-            bannerAdView.setAdUnitId(BuildConfig.ADMOB_BANNER_ID);
-            bannerAdView.setAdSize(getAdaptiveBannerSize());
-
-            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.CENTER_HORIZONTAL
-            );
-            bannerContainer.removeAllViews();
-            bannerContainer.addView(bannerAdView, params);
-            bannerAdView.loadAd(new AdRequest.Builder().build());
-        } catch (Exception ignored) {
-        }
-    }
-
-    private void loadInterstitialAd() {
-        if (isLoadingInterstitial || interstitialAd != null || isFinishing() || isDestroyed()) return;
-        isLoadingInterstitial = true;
-        try {
-            InterstitialAd.load(
-                    this,
-                    BuildConfig.ADMOB_INTERSTITIAL_ID,
-                    new AdRequest.Builder().build(),
-                    new InterstitialAdLoadCallback() {
-                        @Override
-                        public void onAdLoaded(InterstitialAd ad) {
-                            isLoadingInterstitial = false;
-                            interstitialAd = ad;
-                        }
-
-                        @Override
-                        public void onAdFailedToLoad(LoadAdError error) {
-                            isLoadingInterstitial = false;
-                            interstitialAd = null;
-                        }
-                    }
-            );
-        } catch (Exception ignored) {
-            isLoadingInterstitial = false;
-        }
-    }
-
-    private void loadRewardedAd() {
-        if (isLoadingRewarded || rewardedAd != null || isFinishing() || isDestroyed()) return;
-        isLoadingRewarded = true;
-        try {
-            RewardedAd.load(
-                    this,
-                    BuildConfig.ADMOB_REWARDED_ID,
-                    new AdRequest.Builder().build(),
-                    new RewardedAdLoadCallback() {
-                        @Override
-                        public void onAdLoaded(RewardedAd ad) {
-                            isLoadingRewarded = false;
-                            rewardedAd = ad;
-                        }
-
-                        @Override
-                        public void onAdFailedToLoad(LoadAdError error) {
-                            isLoadingRewarded = false;
-                            rewardedAd = null;
-                        }
-                    }
-            );
-        } catch (Exception ignored) {
-            isLoadingRewarded = false;
-        }
-    }
-
-    private void notifyJs(final String script) {
-        runOnUiThread(() -> {
-            if (webView != null && !isFinishing() && !isDestroyed()) {
-                webView.evaluateJavascript(script, null);
-            }
-        });
-    }
-
-    private void showInterstitialInternal() {
-        runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            if (interstitialAd == null) {
-                loadInterstitialAd();
-                notifyJs("window.__onNativeInterstitialDone && window.__onNativeInterstitialDone(false);");
-                return;
-            }
-            final InterstitialAd adToShow = interstitialAd;
-            interstitialAd = null;
-            adToShow.setFullScreenContentCallback(new FullScreenContentCallback() {
-                @Override
-                public void onAdShowedFullScreenContent() {
-                    notifyJs("window.__onNativeInterstitialOpened && window.__onNativeInterstitialOpened();");
-                }
-
-                @Override
-                public void onAdDismissedFullScreenContent() {
-                    loadInterstitialAd();
-                    notifyJs("window.__onNativeInterstitialDone && window.__onNativeInterstitialDone(true);");
-                }
-
-                @Override
-                public void onAdFailedToShowFullScreenContent(AdError adError) {
-                    loadInterstitialAd();
-                    notifyJs("window.__onNativeInterstitialDone && window.__onNativeInterstitialDone(false);");
-                }
-            });
-            try {
-                adToShow.show(MainActivity.this);
-            } catch (Exception e) {
-                loadInterstitialAd();
-                notifyJs("window.__onNativeInterstitialDone && window.__onNativeInterstitialDone(false);");
-            }
-        });
-    }
-
-    private void showRewardedInternal() {
-        runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            if (rewardedAd == null) {
-                loadRewardedAd();
-                notifyJs("window.__onNativeRewardedResult && window.__onNativeRewardedResult(false, 'not_ready');");
-                return;
-            }
-            final RewardedAd adToShow = rewardedAd;
-            rewardedAd = null;
-            final boolean[] rewardEarned = new boolean[]{false};
-
-            adToShow.setFullScreenContentCallback(new FullScreenContentCallback() {
-                @Override
-                public void onAdDismissedFullScreenContent() {
-                    loadRewardedAd();
-                    final String status = rewardEarned[0] ? "rewarded" : "dismissed";
-                    notifyJs("window.__onNativeRewardedResult && window.__onNativeRewardedResult("
-                            + (rewardEarned[0] ? "true" : "false") + ", '" + status + "');");
-                }
-
-                @Override
-                public void onAdFailedToShowFullScreenContent(AdError adError) {
-                    loadRewardedAd();
-                    notifyJs("window.__onNativeRewardedResult && window.__onNativeRewardedResult(false, 'error');");
-                }
-            });
-
-            try {
-                adToShow.show(MainActivity.this, rewardItem -> rewardEarned[0] = true);
-            } catch (Exception e) {
-                loadRewardedAd();
-                notifyJs("window.__onNativeRewardedResult && window.__onNativeRewardedResult(false, 'error');");
-            }
-        });
-    }
-
-    // ==================== PERMANENT AUTOMATIC APP UPDATE ====================
 
     private boolean isInstalledFromGooglePlay() {
         try {
@@ -456,8 +250,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ==================== ACTIVITY LIFECYCLE & WEBVIEW ====================
-
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -479,10 +271,8 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {
         }
 
-        // Vertical container: Game WebView (weight=1) on top + Dedicated AdMob Banner bar at bottom
-        LinearLayout rootLayout = new LinearLayout(this);
-        rootLayout.setOrientation(LinearLayout.VERTICAL);
-        rootLayout.setBackgroundColor(Color.parseColor("#152B4A"));
+        FrameLayout rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(Color.parseColor("#8FD3FF"));
         rootLayout.setFitsSystemWindows(true);
         rootLayout.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -562,28 +352,15 @@ public class MainActivity extends Activity {
 
         webView.setWebChromeClient(new WebChromeClient());
 
-        rootLayout.addView(webView, new LinearLayout.LayoutParams(
+        rootLayout.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1.0f
+                ViewGroup.LayoutParams.MATCH_PARENT
         ));
-
-        bannerContainer = new FrameLayout(this);
-        bannerContainer.setBackgroundColor(Color.parseColor("#152B4A"));
-        rootLayout.addView(bannerContainer, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
-
         setContentView(rootLayout);
 
-        // 1) Initialize Google AdMob (Banner + Preload Interstitial & Rewarded)
-        initAdMob();
-
-        // 2) Permanently check for newer app updates on every launch!
+        // Permanently check for newer app updates on every launch!
         checkForAppUpdateOnLaunch();
 
-        // 3) Launch bundled game
         webView.loadUrl(APP_START_URL);
     }
 
@@ -641,44 +418,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean isAdMobEnabled() {
-            return true;
-        }
-
-        @JavascriptInterface
-        public boolean isRewardedAdReady() {
-            return rewardedAd != null;
-        }
-
-        @JavascriptInterface
-        public boolean isInterstitialAdReady() {
-            return interstitialAd != null;
-        }
-
-        @JavascriptInterface
-        public void showInterstitialAd() {
-            showInterstitialInternal();
-        }
-
-        @JavascriptInterface
-        public void showRewardedAd() {
-            showRewardedInternal();
-        }
-
-        @JavascriptInterface
-        public void preloadAds() {
-            runOnUiThread(() -> {
-                loadInterstitialAd();
-                loadRewardedAd();
-            });
-        }
-
-        @JavascriptInterface
-        public void setBannerVisible(final boolean visible) {
-            runOnUiThread(() -> {
-                if (bannerContainer != null) {
-                    bannerContainer.setVisibility(visible ? View.VISIBLE : View.GONE);
-                }
-            });
+            return false;
         }
 
         @JavascriptInterface
@@ -721,24 +461,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (bannerAdView != null) bannerAdView.pause();
         if (webView != null) webView.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (bannerAdView != null) bannerAdView.resume();
         if (webView != null) webView.onResume();
         resumeInProgressPlayUpdate();
     }
 
     @Override
     protected void onDestroy() {
-        if (bannerAdView != null) {
-            bannerAdView.destroy();
-            bannerAdView = null;
-        }
         if (webView != null) {
             webView.destroy();
             webView = null;

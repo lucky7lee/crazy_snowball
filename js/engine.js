@@ -17,7 +17,8 @@ window.SnowEngine = (() => {
   const SNOWBALL_RADIUS = 9;
   const ITEM_RADIUS = 19;
   const ITEM_DROP_CHANCE = 0.30; // ~30% of matches spawn 1~2 random items
-  const ITEM_DURATION = 10.0;    // 10 seconds invincible or unlimited throw
+  const ITEM_DURATION = 10.0;    // 10 seconds for random in-game item drops
+  const BONUS_BOOST_DURATION = 5.0; // 5 seconds for Free Bonus (Invincible OR Unlimited Throw)
   const PLAYER_SPEED = 240;
   const PLAYER_PACK_TIME = 0.50;
   const PLAYER_THROW_SPEED = 580;
@@ -448,16 +449,24 @@ window.SnowEngine = (() => {
 
     chars.forEach(resolveCharObstacles);
 
-    // Rewarded Ad Starter Boost (Single mode only: 10s Invincible Shield + 10s Unlimited Snowball Throw!)
+    // Free Bonus Starter Boost (Single mode only: randomly 5s Invincible Shield OR 5s Unlimited Snowball Throw!)
     if (options.starterBoost && mode === 'SINGLE' && chars[0]) {
-      chars[0].invincibleTimer = ITEM_DURATION;
-      chars[0].rapidFireTimer = ITEM_DURATION;
+      const boostType = (options.starterBoost === 'invincible' || options.starterBoost === 'rapid_fire')
+        ? options.starterBoost
+        : (Math.random() < 0.5 ? 'invincible' : 'rapid_fire');
       const t = window.SnowI18N ? window.SnowI18N.t : (k) => k;
-      itemBannerText = t('bannerStarterBoost');
+      if (boostType === 'invincible') {
+        chars[0].invincibleTimer = BONUS_BOOST_DURATION;
+        itemBannerText = t('bannerStarterInvincible');
+        spawnBurst(chars[0].x, chars[0].y, '#ffd700', 22);
+      } else {
+        chars[0].rapidFireTimer = BONUS_BOOST_DURATION;
+        chars[0].hasSnowball = true;
+        itemBannerText = t('bannerStarterRapid');
+        spawnBurst(chars[0].x, chars[0].y, '#38bdf8', 22);
+      }
       itemBannerTimer = 3.0;
-      spawnBurst(chars[0].x, chars[0].y, '#ffd700', 18);
-      spawnBurst(chars[0].x, chars[0].y, '#00e5ff', 14);
-      if (window.SnowAudio.itemPickup) window.SnowAudio.itemPickup();
+      if (window.SnowAudio.itemPickup) window.SnowAudio.itemPickup(boostType === 'invincible');
     }
 
     running = true;

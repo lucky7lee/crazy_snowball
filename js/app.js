@@ -126,21 +126,32 @@ document.addEventListener('DOMContentLoaded', () => {
   let celebrationRaf = null;
   let celebrationRevealTimer = null;
 
-  // ==================== FREE BONUS STARTER BOOST (AD-FREE CLOSED TEST EDITION) ====================
-  let pendingStarterBoost = false;
+  // ==================== FREE BONUS STARTER BOOST (RANDOM 5s INVINCIBLE OR 5s RAPID FIRE) ====================
+  let pendingStarterBoost = null; // null | 'invincible' | 'rapid_fire'
+
+  function rollRandomBonus() {
+    return Math.random() < 0.5 ? 'invincible' : 'rapid_fire';
+  }
 
   function refreshRewardBoostButton() {
     if (!btnMainRewardBoost) return;
     btnMainRewardBoost.classList.remove('hidden');
-    btnMainRewardBoost.classList.toggle('boost-ready', pendingStarterBoost);
-    btnMainRewardBoost.textContent = pendingStarterBoost
-      ? t('btnRewardBoostActive')
-      : t('btnRewardBoostMain');
+    btnMainRewardBoost.classList.toggle('boost-ready', Boolean(pendingStarterBoost));
+    btnMainRewardBoost.classList.toggle('boost-invincible', pendingStarterBoost === 'invincible');
+    btnMainRewardBoost.classList.toggle('boost-rapid', pendingStarterBoost === 'rapid_fire');
+    if (pendingStarterBoost === 'invincible') {
+      btnMainRewardBoost.textContent = t('btnRewardBoostActiveInv');
+    } else if (pendingStarterBoost === 'rapid_fire') {
+      btnMainRewardBoost.textContent = t('btnRewardBoostActiveRapid');
+    } else {
+      btnMainRewardBoost.textContent = t('btnRewardBoostMain');
+    }
   }
 
   function grantFreeBonusBoost(onGranted) {
-    if (window.SnowAudio.itemPickup) window.SnowAudio.itemPickup();
-    if (typeof onGranted === 'function') onGranted();
+    const rolled = rollRandomBonus();
+    if (window.SnowAudio.itemPickup) window.SnowAudio.itemPickup(rolled === 'invincible');
+    if (typeof onGranted === 'function') onGranted(rolled);
   }
 
   // ==================== TRILINGUAL UI APPLICATION ====================
@@ -631,10 +642,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ==================== SINGLE PLAYER 120-STAGE FLOW ====================
-  function startSingleStage(stage, forceStarterBoost = false) {
+  function startSingleStage(stage, forceStarterBoost = null) {
     const safeStage = clampSelectedStage(stage);
-    const useStarterBoost = !!(forceStarterBoost || pendingStarterBoost);
-    pendingStarterBoost = false;
+    const chosenBoost = forceStarterBoost || pendingStarterBoost || null;
+    pendingStarterBoost = null;
     refreshRewardBoostButton();
 
     activeMode = 'SINGLE';
@@ -659,7 +670,7 @@ document.addEventListener('DOMContentLoaded', () => {
       mode: 'SINGLE',
       stage: currentSingleStage,
       hostGender: profile.gender,
-      starterBoost: useStarterBoost
+      starterBoost: chosenBoost
     });
   }
 
@@ -732,14 +743,14 @@ document.addEventListener('DOMContentLoaded', () => {
       };
       buttons.push(btnRetry);
 
-      // Free Bonus Boost Retry (10s Invincible Shield + 10s Unlimited Snowballs!)
+      // Free Bonus Boost Retry (Randomly 5s Invincible Shield OR 5s Unlimited Snowballs!)
       const btnRewardRetry = document.createElement('button');
       btnRewardRetry.className = 'btn-reward-gold';
       btnRewardRetry.textContent = t('btnRewardBoostRetry');
       btnRewardRetry.onclick = () => {
         window.SnowAudio.click();
-        grantFreeBonusBoost(() => {
-          startSingleStage(currentSingleStage, true);
+        grantFreeBonusBoost((rolled) => {
+          startSingleStage(currentSingleStage, rolled);
         });
       };
       buttons.push(btnRewardRetry);
@@ -1013,13 +1024,13 @@ document.addEventListener('DOMContentLoaded', () => {
       window.SnowAudio.init();
       window.SnowAudio.click();
       if (pendingStarterBoost) {
-        toast(t('toastRewardEarned'), 'info');
+        toast(pendingStarterBoost === 'invincible' ? t('toastRewardEarnedInv') : t('toastRewardEarnedRapid'), 'info');
         return;
       }
-      grantFreeBonusBoost(() => {
-        pendingStarterBoost = true;
+      grantFreeBonusBoost((rolled) => {
+        pendingStarterBoost = rolled;
         refreshRewardBoostButton();
-        toast(t('toastRewardEarned'), 'info');
+        toast(rolled === 'invincible' ? t('toastRewardEarnedInv') : t('toastRewardEarnedRapid'), 'info');
       });
     });
   }

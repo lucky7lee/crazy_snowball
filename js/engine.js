@@ -76,6 +76,9 @@ window.SnowEngine = (() => {
   let stageCharEnemySpec = null;
   let stageCharAllySpec = null;
   let startWhistlePlayed = false;
+  let enemyKoStreak = 0;
+  let lastKoTimeMs = 0;
+  let lastHeroAlerted = false;
 
   // Local player input state
   const keys = { up: false, down: false, left: false, right: false, space: false };
@@ -378,6 +381,9 @@ window.SnowEngine = (() => {
     stageCharEnemySpec = window.SnowChars.getTeamStageChar(stageNum, false);
     stageCharAllySpec = window.SnowChars.getTeamStageChar(stageNum, true);
     startWhistlePlayed = false;
+    enemyKoStreak = 0;
+    lastKoTimeMs = 0;
+    lastHeroAlerted = false;
 
     if (mode === 'SINGLE') {
       // Enemy 3 AIs are 1~2 stages stronger than Allied 2 AIs so the user shines!
@@ -484,6 +490,9 @@ window.SnowEngine = (() => {
 
   function stop() {
     running = false;
+    if (window.SnowAudio && window.SnowAudio.stopBgm) {
+      window.SnowAudio.stopBgm();
+    }
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -1018,6 +1027,7 @@ window.SnowEngine = (() => {
       if (prevCd > 0.45 && startCountdown <= 0.45 && !startWhistlePlayed) {
         startWhistlePlayed = true;
         if (window.SnowAudio.matchStart) window.SnowAudio.matchStart();
+        if (window.SnowAudio.startBgm) window.SnowAudio.startBgm(0);
       }
       updateBannerState(chars[0]);
       if (mode === 'MULTI_HOST' && ts - lastSyncSentAt >= 58 && callbacks.onHostSync) {
@@ -1050,11 +1060,13 @@ window.SnowEngine = (() => {
         const myTeam = isGuestView() ? 'B' : 'A';
         const myAliveNow = chars.filter((c) => c.team === myTeam && c.alive).length;
         const heroAlive = getMyChar() && getMyChar().alive;
+        if (window.SnowAudio.setBgmIntensity) {
+          const targetIntensity = curSec <= 10 ? 3 : obstaclesCleared ? 2 : (heroAlive && myAliveNow === 1) ? 1 : 0;
+          window.SnowAudio.setBgmIntensity(targetIntensity);
+        }
         if (curSec <= 10 && curSec > 0) {
-          if (window.SnowAudio.tensionBeat) window.SnowAudio.tensionBeat(true);
-          else window.SnowAudio.tick(curSec <= 5);
-        } else if ((obstaclesCleared || (heroAlive && myAliveNow === 1)) && curSec > 0 && curSec % 2 === 0) {
-          if (window.SnowAudio.tensionBeat) window.SnowAudio.tensionBeat(false);
+          if (window.SnowAudio.countdownFinal) window.SnowAudio.countdownFinal(curSec);
+          else if (window.SnowAudio.tensionBeat) window.SnowAudio.tensionBeat(true);
         }
       }
     }
@@ -1161,6 +1173,9 @@ window.SnowEngine = (() => {
 
   function triggerEnd(winnerTeam, reason) {
     matchEnded = true;
+    if (window.SnowAudio && window.SnowAudio.stopBgm) {
+      window.SnowAudio.stopBgm();
+    }
     pendingOutcome = {
       winnerTeam,
       reason,
@@ -1893,7 +1908,7 @@ window.SnowEngine = (() => {
       });
     }
 
-    window.SnowAudio.throwSnow(ch === getMyChar());
+    window.SnowAudio.throwSnow(ch === getMyChar(), ch.rapidFireTimer > 0);
   }
 
   function updateSnowballs(dt) {
@@ -1958,7 +1973,22 @@ window.SnowEngine = (() => {
           ch.isPacking = false;
           spawnBurst(ch.x, ch.y, '#ffffff', 22);
           spawnBurst(ch.x, ch.y - 6, ch.team === myTeam ? '#ff8fab' : '#74c0fc', 11);
-          window.SnowAudio.hitChar(ch.team !== myTeam, ch === localHero);
+          const isEnemyHit = ch.team !== myTeam;
+          if (isEnemyHit) {
+            const nowMs = Date.now();
+            enemyKoStreak = (nowMs - lastKoTimeMs <= 4200) ? enemyKoStreak + 1 : 1;
+            lastKoTimeMs = nowMs;
+          }
+          window.SnowAudio.hitChar(isEnemyHit, ch === localHero, enemyKoStreak);
+          // Clutch 1-vs-N alert when the user becomes the last survivor on their team!
+          if (!isEnemyHit && ch !== localHero && localHero && localHero.alive && !lastHeroAlerted) {
+            const remainAlly = chars.filter((c) => c.team === myTeam && c.alive).length;
+            if (remainAlly === 1) {
+              lastHeroAlerted = true;
+              if (window.SnowAudio.lastHeroStanding) window.SnowAudio.lastHeroStanding();
+              if (window.SnowAudio.setBgmIntensity && !obstaclesCleared) window.SnowAudio.setBgmIntensity(1);
+            }
+          }
           snowballs.splice(i, 1);
           emitHud();
           break;

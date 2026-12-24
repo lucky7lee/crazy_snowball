@@ -84,26 +84,40 @@ html, body {
 
 /* Glass Card Base */
 .glass-card {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.93), rgba(240, 249, 255, 0.86));
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.95), rgba(236, 247, 255, 0.88));
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border: 2px solid var(--ice-border);
   border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: 0 18px 42px rgba(20, 66, 125, 0.17), inset 0 1.5px 0 rgba(255, 255, 255, 0.96);
 }
 
 /* ==================== 1. MAIN SCREEN (Compact Zero-Scroll) ==================== */
 .main-card {
+  position: relative;
   width: 100%;
   max-width: 430px;
   max-height: calc(100dvh - 14px);
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 11px 14px 9px;
+  padding: 12px 14px 9px;
   display: flex;
   flex-direction: column;
   gap: 6.5px;
   scrollbar-width: none;
+}
+
+.main-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 14%;
+  right: 14%;
+  height: 3.5px;
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(90deg, #38bdf8, #4f86ff, #f472b6, #fbbf24);
+  opacity: 0.88;
+  pointer-events: none;
 }
 
 .main-card::-webkit-scrollbar {
@@ -526,10 +540,18 @@ html[lang="en"], html[lang="es"] {
   cursor: pointer;
   text-align: left;
   color: #ffffff;
-  text-shadow: 0 1px 2px rgba(15, 40, 85, 0.22);
+  text-shadow: 0 1px 2px rgba(15, 40, 85, 0.24);
   position: relative;
   overflow: hidden;
   transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.menu-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 52% 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0));
+  pointer-events: none;
 }
 
 .menu-btn:hover {
@@ -878,10 +900,10 @@ html[lang="en"], html[lang="es"] {
   min-width: 0;
   text-align: center;
   font-family: var(--font-display);
-  font-size: 14px;
-  color: var(--navy-deep);
-  background: #e9f5ff;
-  border: 1px solid #cce6ff;
+  font-size: 13.5px;
+  color: #11376b;
+  background: linear-gradient(180deg, #eff8ff, #dff0ff);
+  border: 1.5px solid #bfe0ff;
   border-radius: 999px;
   padding: 4px 10px;
   white-space: nowrap;
@@ -895,7 +917,7 @@ html[lang="en"], html[lang="es"] {
   gap: 4px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #1d3964, #28518a);
+  background: linear-gradient(135deg, #1b3661, #28518a);
   color: #ffffff;
   font-family: var(--font-display);
   font-size: 14px;
@@ -904,11 +926,19 @@ html[lang="en"], html[lang="es"] {
   justify-content: center;
   flex-shrink: 0;
   white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(27, 54, 97, 0.24);
 }
 
 .hud-timer-pill.urgent {
-  background: linear-gradient(135deg, #ff416c, #ff4b2b);
-  animation: pulseTimer 0.7s infinite alternate;
+  background: linear-gradient(135deg, #f97316, #ef4444);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.45);
+  animation: pulseTimer 0.72s infinite alternate;
+}
+
+.hud-timer-pill.critical {
+  background: linear-gradient(135deg, #ef4444, #be123c);
+  box-shadow: 0 0 16px rgba(225, 29, 72, 0.65);
+  animation: pulseTimer 0.38s infinite alternate;
 }
 
 @keyframes pulseTimer {
@@ -1040,10 +1070,16 @@ html[lang="en"], html[lang="es"] {
   justify-content: center;
   border-radius: 22px;
   background: linear-gradient(180deg, #dff3ff, #f7fbff);
-  border: 3px solid #ffffff;
-  box-shadow: 0 12px 30px rgba(26, 77, 138, 0.16);
+  border: 3px solid rgba(255, 255, 255, 0.96);
+  box-shadow: 0 14px 32px rgba(24, 72, 132, 0.17), inset 0 0 0 1px rgba(173, 219, 255, 0.6);
   overflow: hidden;
   touch-action: none;
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+.arena-canvas-wrap.showdown-glow {
+  border-color: #fda4af;
+  box-shadow: 0 0 22px rgba(244, 63, 94, 0.34), 0 12px 30px rgba(26, 77, 138, 0.18);
 }
 
 #game-canvas {
@@ -1101,14 +1137,18 @@ html[lang="en"], html[lang="es"] {
 .btn-primary-snow {
   border: none;
   border-radius: 14px;
-  padding: 12px 16px;
+  padding: 12px 15px;
   background: linear-gradient(135deg, #2d9cff 0%, #4b74ff 100%);
   color: #ffffff;
   font-family: var(--font-display);
-  font-size: 15.5px;
-  line-height: 1.25;
+  font-size: 15px;
+  line-height: 1.28;
+  text-shadow: 0 1px 2px rgba(15, 42, 94, 0.24);
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   cursor: pointer;
-  box-shadow: 0 7px 16px rgba(45, 134, 255, 0.28);
+  box-shadow: 0 7px 16px rgba(45, 134, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.3);
   transition: transform 0.15s ease, filter 0.15s ease;
 }
 
@@ -1141,14 +1181,17 @@ html[lang="en"], html[lang="es"] {
 .btn-soft {
   border: 1.5px solid #cde4ff;
   border-radius: 13px;
-  padding: 10px 14px;
+  padding: 10px 13px;
   background: #ffffff;
   color: var(--navy-text);
   font-family: var(--font-body);
   font-weight: 800;
   font-size: 13.5px;
+  line-height: 1.25;
   cursor: pointer;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   transition: background 0.15s ease, transform 0.15s ease;
 }
 
@@ -1156,6 +1199,7 @@ html[lang="en"], html[lang="es"] {
   padding: 6px 11px;
   font-size: 12px;
   border-radius: 10px;
+  white-space: nowrap;
 }
 
 .btn-soft:hover { background: #eef7ff; }
@@ -1178,13 +1222,16 @@ html[lang="en"], html[lang="es"] {
 .btn-reward-gold {
   border: none;
   border-radius: 14px;
-  padding: 12px 16px;
+  padding: 12px 15px;
   background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
   color: #ffffff;
   font-family: var(--font-display);
   font-size: 14.5px;
-  line-height: 1.25;
+  line-height: 1.28;
   text-shadow: 0 1px 2px rgba(92, 30, 0, 0.28);
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   cursor: pointer;
   box-shadow: 0 7px 16px rgba(234, 88, 12, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32);
   transition: transform 0.15s ease, filter 0.15s ease;
@@ -1199,13 +1246,17 @@ html[lang="en"], html[lang="es"] {
   width: 100%;
   border: 2px solid #f59e0b;
   border-radius: 13px;
-  padding: 8px 11px;
+  padding: 8px 12px;
   background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
   color: #92400e;
   font-family: var(--font-body);
   font-weight: 900;
-  font-size: 12px;
-  line-height: 1.2;
+  font-size: 11.8px;
+  line-height: 1.28;
+  text-align: center;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   cursor: pointer;
   box-shadow: 0 4px 11px rgba(245, 158, 11, 0.22);
   transition: transform 0.15s ease, filter 0.15s ease, background 0.2s ease, border-color 0.2s ease;
@@ -1399,7 +1450,9 @@ html[lang="en"], html[lang="es"] {
   font-size: 10px;
   color: var(--muted-text);
   font-weight: 600;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
 }
 
 .wait-vs {
@@ -1421,8 +1474,15 @@ html[lang="en"], html[lang="es"] {
 
 /* Result Modal */
 .result-big-icon {
-  font-size: 50px;
+  font-size: 52px;
   line-height: 1;
+  animation: resultIconPop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes resultIconPop {
+  0% { transform: scale(0.4) rotate(-10deg); opacity: 0; }
+  70% { transform: scale(1.14) rotate(4deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
 }
 
 .result-stage-tag {
@@ -1580,7 +1640,7 @@ html[lang="en"], html[lang="es"] {
 
 .stage-tier-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -1841,12 +1901,16 @@ html[lang="en"], html[lang="es"] {
 @media (max-width: 400px) {
   .app-shell { padding: 5px; }
   .main-card { padding: 10px 11px 8px; }
-  .winter-pill { font-size: 9.5px; padding: 3px 7px; }
+  .winter-pill { font-size: 9px; padding: 3px 6.5px; letter-spacing: 0.02em; }
   .lang-btn { font-size: 9.5px; padding: 3.5px 5.5px; }
-  .hud-stage-pill { font-size: 12.5px; padding: 3px 8px; }
-  .hud-timer-pill { font-size: 12.5px; min-width: 60px; padding: 3px 7px; }
+  .hud-stage-pill { font-size: 12px; padding: 3px 8px; }
+  .hud-timer-pill { font-size: 12.5px; min-width: 58px; padding: 3px 7px; }
   .btn-exit-pill { padding: 4px 8px; font-size: 11px; }
   .hud-alive-scoreboard { padding: 3px 7px; gap: 5px; }
   .life-pip { width: 11px; height: 11px; }
   .hint-chip { font-size: 9.5px; padding: 2px 7px; }
+  .btn-reward-pill { font-size: 11px; padding: 7px 9px; }
+  .btn-reward-gold { font-size: 13.5px; padding: 11px 12px; }
+  .stage-tier-tabs { gap: 4px; }
+  .tier-tab { font-size: 11.5px; padding: 5px 2px; min-width: 0; }
 }

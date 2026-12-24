@@ -61,6 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const hudRecordText = $('hud-record-text');
   const hudEnemyLives = $('hud-enemy-lives');
   const hudMyLives = $('hud-my-lives');
+  const arenaCanvasWrap = $('arena-canvas-wrap');
   const gameCanvas = $('game-canvas');
   const arenaBanner = $('arena-banner');
 
@@ -150,7 +151,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function grantFreeBonusBoost(onGranted) {
     const rolled = rollRandomBonus();
-    if (window.SnowAudio.itemPickup) window.SnowAudio.itemPickup(rolled === 'invincible');
+    if (window.SnowAudio.bonusRoll) window.SnowAudio.bonusRoll(rolled === 'invincible');
+    else if (window.SnowAudio.itemPickup) window.SnowAudio.itemPickup(rolled === 'invincible');
     if (typeof onGranted === 'function') onGranted(rolled);
   }
 
@@ -605,7 +607,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function updateHud({ timeLeft, myAlive, myTotal = 3, enemyAlive, enemyTotal = 3 }) {
     hudTimerText.textContent = formatTimer(timeLeft);
-    hudTimerPill.classList.toggle('urgent', timeLeft <= 30);
+    hudTimerPill.classList.toggle('urgent', timeLeft <= 30 && timeLeft > 10);
+    hudTimerPill.classList.toggle('critical', timeLeft <= 10);
+    if (arenaCanvasWrap) {
+      arenaCanvasWrap.classList.toggle('showdown-glow', timeLeft <= 30);
+    }
     renderLifePips(hudMyLives, myAlive, myTotal);
     renderLifePips(hudEnemyLives, enemyAlive, enemyTotal);
   }

@@ -221,6 +221,8 @@ document.addEventListener('DOMContentLoaded', () => {
       screenLobby.classList.add('active');
     } else if (name === 'game') {
       screenGame.classList.add('active');
+      hudTimerPill.classList.remove('urgent', 'critical');
+      if (arenaCanvasWrap) arenaCanvasWrap.classList.remove('showdown-glow');
       requestAnimationFrame(() => window.SnowEngine.handleResize());
     } else if (name === 'champion') {
       screenChampion.classList.add('active');
@@ -355,26 +357,37 @@ document.addEventListener('DOMContentLoaded', () => {
         window.SnowChars.drawObstacle(ctx, { x: 0, y: 0, w: 44, h: 44, type: 'snowman' });
         ctx.restore();
 
+        const arcPhase = (tSec * 0.85) % 2; // 0..1: hero throws right, 1..2: AI throws left
+        const isHeroThrowing = arcPhase < 1;
+        const arcProg = isHeroThrowing ? arcPhase : (arcPhase - 1);
+        const heroThrowAnim = isHeroThrowing && arcProg < 0.35 ? (1 - arcProg / 0.35) : 0;
+        const aiThrowAnim = !isHeroThrowing && arcProg < 0.35 ? (1 - arcProg / 0.35) : 0;
+
         window.SnowChars.drawCharacter(ctx, 56, 67, {
           spec: protag,
           scale: 1.04,
-          walkPhase: tSec * 2,
-          speedRatio: 0,
-          hasSnowball: true,
+          walkPhase: tSec * 2.2,
+          speedRatio: 0.22,
+          hasSnowball: !isHeroThrowing,
+          throwAnim: heroThrowAnim,
+          throwDirX: 0.9,
+          throwDirY: -0.35,
           showMeTag: false
         });
 
         window.SnowChars.drawCharacter(ctx, 164, 67, {
           spec: stageAi,
           scale: 0.98,
-          walkPhase: tSec * 2 + 1.5,
-          speedRatio: 0,
-          hasSnowball: true,
+          walkPhase: tSec * 2.2 + 1.5,
+          speedRatio: 0.22,
+          hasSnowball: isHeroThrowing,
+          throwAnim: aiThrowAnim,
+          throwDirX: -0.9,
+          throwDirY: -0.35,
           showMeTag: false
         });
 
-        const arcX = 76 + ((tSec * 28) % 68);
-        const arcProg = (arcX - 76) / 68;
+        const arcX = isHeroThrowing ? (76 + arcProg * 68) : (144 - arcProg * 68);
         const arcY = 48 - Math.sin(arcProg * Math.PI) * 20;
         ctx.fillStyle = '#ffffff';
         ctx.strokeStyle = '#6db8ff';
@@ -1158,11 +1171,11 @@ document.addEventListener('DOMContentLoaded', () => {
       return true;
     }
     if (!modalResult.classList.contains('hidden')) {
-      closeAllModals();
-      window.SnowEngine.stop();
-      if (activeMode === 'MULTI') {
-        showScreen('lobby');
+      if (activeMode === 'MULTI' && window.SnowMulti.exitPostMatch) {
+        window.SnowMulti.exitPostMatch('lobby');
       } else {
+        closeAllModals();
+        window.SnowEngine.stop();
         activeMode = 'IDLE';
         showScreen('main');
       }
@@ -1185,6 +1198,33 @@ document.addEventListener('DOMContentLoaded', () => {
     // On Main Screen with no modal open -> let native double-back exit handle it
     return false;
   };
+
+  // Keyboard Enter & Escape + Backdrop click UX polish for inputs and modals
+  inputPlayerId.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      inputPlayerId.blur();
+    }
+  });
+  inputRoomTitle.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      btnConfirmCreateRoom.click();
+    }
+  });
+  [modalStageSelect, modalCreateRoom, modalGuide].forEach((overlay) => {
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) {
+        window.SnowAudio.click();
+        overlay.classList.add('hidden');
+      }
+    });
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!modalStageSelect.classList.contains('hidden')) modalStageSelect.classList.add('hidden');
+    else if (!modalCreateRoom.classList.contains('hidden')) modalCreateRoom.classList.add('hidden');
+    else if (!modalGuide.classList.contains('hidden')) modalGuide.classList.add('hidden');
+  });
 
   renderGenderMiniPreviews();
   startHeroShowcaseAnimation();

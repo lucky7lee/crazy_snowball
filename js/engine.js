@@ -79,6 +79,8 @@ window.SnowEngine = (() => {
   let enemyKoStreak = 0;
   let lastKoTimeMs = 0;
   let lastHeroAlerted = false;
+  let guestPrevSec = MATCH_DURATION;
+  let noSnowHintTimer = 0;
 
   // Local player input state
   const keys = { up: false, down: false, left: false, right: false, space: false };
@@ -384,6 +386,8 @@ window.SnowEngine = (() => {
     enemyKoStreak = 0;
     lastKoTimeMs = 0;
     lastHeroAlerted = false;
+    guestPrevSec = MATCH_DURATION;
+    noSnowHintTimer = 0;
 
     if (mode === 'SINGLE') {
       // Enemy 3 AIs are 1~2 stages stronger than Allied 2 AIs so the user shines!
@@ -638,9 +642,12 @@ window.SnowEngine = (() => {
       // Click/Tap on OPPONENT half (top half on screen) -> Throw snowball!
       if (pos.sy < MID_Y) {
         if (canCharThrowNow(myChar)) {
+          noSnowHintTimer = 0;
           triggerLocalThrow(pos.wx, pos.wy);
           return;
         }
+        // Empty-handed tap/click on opponent side: show brief helpful "Hold to pack!" cue
+        noSnowHintTimer = 1.45;
         if (!isMouse) {
           startTouchHoldWatch(e, pos);
         }
@@ -685,7 +692,7 @@ window.SnowEngine = (() => {
           setLocalMoveTarget(pos.wx, pos.wy, pos.sx, pos.sy);
         }
       } else {
-        if (!pointerState.isLongPressPacking && dist > 16) {
+        if (!pointerState.isLongPressPacking && dist > 20) {
           pointerState.movedFar = true;
           clearPointerTimer();
           if (pos.sy >= MID_Y) {
@@ -813,11 +820,34 @@ window.SnowEngine = (() => {
 
   function applyHostSnapshot(snap) {
     if (!snap || mode !== 'MULTI_GUEST') return;
+    const prevStartCd = startCountdown;
     timeLeft = snap.t;
     startCountdown = snap.sc;
 
+    // Trigger start whistle & dynamic BGM on Guest identically to Host!
+    if (prevStartCd > 0.45 && startCountdown <= 0.45 && !startWhistlePlayed) {
+      startWhistlePlayed = true;
+      if (window.SnowAudio.matchStart) window.SnowAudio.matchStart();
+      if (window.SnowAudio.startBgm) window.SnowAudio.startBgm(0);
+    }
+
     if (snap.oc === 1 && !obstaclesCleared) {
       triggerObstaclesVanish();
+    }
+
+    // Sync Guest BGM intensity & final-10s countdown ticks cleanly!
+    const curSec = Math.ceil(timeLeft);
+    if (curSec !== guestPrevSec && startCountdown <= 0) {
+      guestPrevSec = curSec;
+      const myAliveNow = chars.filter((c) => c.team === 'B' && c.alive).length;
+      const heroAlive = chars[3] && chars[3].alive;
+      if (window.SnowAudio.setBgmIntensity) {
+        const targetIntensity = curSec <= 10 ? 3 : obstaclesCleared ? 2 : (heroAlive && myAliveNow === 1) ? 1 : 0;
+        window.SnowAudio.setBgmIntensity(targetIntensity);
+      }
+      if (curSec <= 10 && curSec > 0 && window.SnowAudio.countdownFinal) {
+        window.SnowAudio.countdownFinal(curSec);
+      }
     }
 
     if (Array.isArray(snap.c) && snap.c.length === chars.length) {
@@ -919,6 +949,9 @@ window.SnowEngine = (() => {
     if (itemBannerTimer > 0) {
       itemBannerTimer = Math.max(0, itemBannerTimer - dt);
     }
+    if (noSnowHintTimer > 0) {
+      noSnowHintTimer = Math.max(0, noSnowHintTimer - dt);
+    }
 
     if (mode === 'MULTI_GUEST') {
       updateGuestClient(dt, ts);
@@ -943,7 +976,7 @@ window.SnowEngine = (() => {
       const p = particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += p.g * dt;
+      p.vy += (p.g || 0) * dt;
       p.life -= dt;
       if (p.life <= 0) particles.splice(i, 1);
     }
@@ -1215,6 +1248,7 @@ window.SnowEngine = (() => {
           y: ch.y + 8 + Math.sin(ang) * rad * 0.65,
           vx: -Math.cos(ang) * 46,
           vy: -Math.sin(ang) * 32 - 8,
+          g: 15,
           r: 2.0 + Math.random() * 2.2,
           color: Math.random() < 0.65 ? '#ffffff' : '#bae6fd',
           life: 0.34,
@@ -1758,6 +1792,7 @@ window.SnowEngine = (() => {
           y: ch.y + 20 + (Math.random() - 0.5) * 4,
           vx: -(ch.vx / speed) * (20 + Math.random() * 26) + (Math.random() - 0.5) * 18,
           vy: -14 - Math.random() * 18,
+          g: 55,
           r: 2.4 + Math.random() * 2.4,
           color: '#eff8ff',
           life: 0.32,
@@ -1901,6 +1936,7 @@ window.SnowEngine = (() => {
         y: ch.y + ndy * 16,
         vx: rvx,
         vy: rvy,
+        g: 65,
         r: 2.2 + Math.random() * 2.2,
         color: i % 2 === 0 ? '#ffffff' : '#93d5ff',
         life: 0.28,
@@ -2208,6 +2244,21 @@ window.SnowEngine = (() => {
               ? `rgba(14, 165, 233, ${pulse})`
               : `rgba(22, 110, 218, ${pulse})`;
             ctx.fillText(readyLabel, ch.x, sy + 44);
+            ctx.restore();
+          } else if (isMe && ch.alive && noSnowHintTimer > 0 && ch.packing <= 0.02) {
+            const alpha = Math.min(1, noSnowHintTimer * 1.6);
+            const hintLbl = window.SnowI18N ? window.SnowI18N.t('canvasNeedPack') : '❄️ 길게 눌러 눈 뭉치기!';
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.font = '800 11px "Noto Sans KR", sans-serif';
+            ctx.textAlign = 'center';
+            const tw = ctx.measureText(hintLbl).width + 14;
+            ctx.fillStyle = 'rgba(21, 43, 74, 0.86)';
+            ctx.beginPath();
+            ctx.roundRect(ch.x - tw / 2, sy + 32, tw, 20, 10);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(hintLbl, ch.x, sy + 45.5);
             ctx.restore();
           }
         }

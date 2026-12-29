@@ -842,6 +842,7 @@ window.SnowMulti = (() => {
     createRoom,
     triggerHostStartGame,
     leaveWaitingRoomByUser,
+    exitPostMatch,
     handleSelfSurrenderOrExit,
     sendGuestInput,
     sendHostSnapshot,

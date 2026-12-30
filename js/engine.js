@@ -507,6 +507,12 @@ window.SnowEngine = (() => {
   }
 
   function resetInputs() {
+    clearPointerTimer();
+    pointerState.active = false;
+    pointerState.pointerId = null;
+    pointerState.isRightButton = false;
+    pointerState.isLongPressPacking = false;
+    pointerState.movedFar = false;
     keys.up = keys.down = keys.left = keys.right = keys.space = false;
     localInput.moveTarget = null;
     localInput.packing = false;
@@ -612,8 +618,13 @@ window.SnowEngine = (() => {
     });
 
     window.addEventListener('blur', () => {
-      keys.up = keys.down = keys.left = keys.right = keys.space = false;
-      localInput.packing = false;
+      resetInputs();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        resetInputs();
+      }
     });
 
     canvas.addEventListener('pointerdown', (e) => {
@@ -1989,6 +2000,7 @@ window.SnowEngine = (() => {
       if (hitObs) continue;
 
       // 2. Check Enemy Characters & Invincible Shield & Near-Miss Tension!
+      if (matchEnded) continue;
       const localHero = getMyChar();
       const myTeam = isGuestView() ? 'B' : 'A';
       for (let k = 0; k < chars.length; k++) {

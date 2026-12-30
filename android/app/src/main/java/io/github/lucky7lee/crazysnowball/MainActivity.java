@@ -6,13 +6,17 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.JsResult;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -21,6 +25,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import com.google.android.play.core.appupdate.AppUpdateManager;
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory;
@@ -39,10 +45,11 @@ import java.net.URL;
 import java.util.Locale;
 
 /**
- * Crazy Snowball — Native Android Wrapper Activity (Ad-Free Closed Testing Build)
- * Permanently embeds Dual Automatic Update Checking on every launch:
- * 1) Primary: Google Play In-App Updates API (IMMEDIATE flow + onResume resume + Play Store fallback)
- * 2) Secondary: Remote version.json check for direct sideload APK installations
+ * Crazy Snowball — Production Android Wrapper Activity (Ad-Free Closed Testing Build)
+ * - Android 15/16 (targetSdk 36) Edge-to-Edge WindowInsets & Display Cutout safe padding
+ * - Android 13-16 Predictive Back (OnBackInvokedCallback) + legacy onBackPressed support
+ * - Clean native AlertDialogs for JS confirm/alert (hides internal appassets URL)
+ * - Permanent Dual Automatic Update Checking (Google Play IMMEDIATE + remote version.json)
  */
 public class MainActivity extends Activity {
 
@@ -53,6 +60,7 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private AppUpdateManager appUpdateManager;
+    private Object backInvokedCallback; // OnBackInvokedCallback on API 33+ (stored as Object for minSdk 24 safety)
     private boolean updatePromptHandledThisSession = false;
     private long lastBackPressTime = 0;
     private String appLang = "en";
@@ -64,18 +72,24 @@ public class MainActivity extends Activity {
             if ("update_body".equals(key)) return "크레이지 스노우볼의 새로운 버전이 출시되었습니다! 지금 업데이트를 받고 게임을 진행할까요?";
             if ("update_go".equals(key)) return "지금 업데이트";
             if ("update_later".equals(key)) return "나중에";
+            if ("btn_ok".equals(key)) return "확인";
+            if ("btn_cancel".equals(key)) return "취소";
         } else if ("es".equals(appLang)) {
             if ("back_exit".equals(key)) return "Pulsa Atrás otra vez para salir del juego.";
             if ("update_title".equals(key)) return "Nueva actualización disponible";
             if ("update_body".equals(key)) return "¡Hay una nueva versión de Crazy Snowball disponible! ¿Quieres actualizar ahora antes de jugar?";
             if ("update_go".equals(key)) return "Actualizar ahora";
             if ("update_later".equals(key)) return "Más tarde";
+            if ("btn_ok".equals(key)) return "Aceptar";
+            if ("btn_cancel".equals(key)) return "Cancelar";
         } else {
             if ("back_exit".equals(key)) return "Press Back again to exit the game.";
             if ("update_title".equals(key)) return "New Update Available";
             if ("update_body".equals(key)) return "A newer version of Crazy Snowball is available! Would you like to update now before playing?";
             if ("update_go".equals(key)) return "Update Now";
             if ("update_later".equals(key)) return "Later";
+            if ("btn_ok".equals(key)) return "OK";
+            if ("btn_cancel".equals(key)) return "Cancel";
         }
         return "";
     }
@@ -266,18 +280,32 @@ public class MainActivity extends Activity {
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 window.setStatusBarColor(Color.parseColor("#152B4A"));
                 window.setNavigationBarColor(Color.parseColor("#152B4A"));
-                window.getDecorView().setBackgroundColor(Color.parseColor("#8FD3FF"));
+                window.getDecorView().setBackgroundColor(Color.parseColor("#152B4A"));
             }
         } catch (Exception ignored) {
         }
 
+        // Root layout with explicit Android 15/16 Edge-to-Edge & Display Cutout safe insets
         FrameLayout rootLayout = new FrameLayout(this);
-        rootLayout.setBackgroundColor(Color.parseColor("#8FD3FF"));
-        rootLayout.setFitsSystemWindows(true);
+        rootLayout.setBackgroundColor(Color.parseColor("#152B4A"));
         rootLayout.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            rootLayout.setOnApplyWindowInsetsListener((v, windowInsets) -> {
+                Insets bars = windowInsets.getInsets(
+                        WindowInsets.Type.systemBars()
+                                | WindowInsets.Type.displayCutout()
+                                | WindowInsets.Type.ime()
+                );
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        } else {
+            rootLayout.setFitsSystemWindows(true);
+        }
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#8FD3FF"));
@@ -350,13 +378,65 @@ public class MainActivity extends Activity {
             }
         });
 
-        webView.setWebChromeClient(new WebChromeClient());
+        // Clean native branded dialogs for JS confirm/alert (never exposes internal appassets URL!)
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onJsConfirm(WebView view, String url, String message, final JsResult result) {
+                if (isFinishing() || isDestroyed()) {
+                    result.cancel();
+                    return true;
+                }
+                try {
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle(getString(R.string.app_name))
+                            .setMessage(message)
+                            .setCancelable(true)
+                            .setPositiveButton(getLocalizedMsg("btn_ok"), (dialog, which) -> result.confirm())
+                            .setNegativeButton(getLocalizedMsg("btn_cancel"), (dialog, which) -> result.cancel())
+                            .setOnCancelListener(dialog -> result.cancel())
+                            .show();
+                } catch (Exception e) {
+                    result.cancel();
+                }
+                return true;
+            }
+
+            @Override
+            public boolean onJsAlert(WebView view, String url, String message, final JsResult result) {
+                if (isFinishing() || isDestroyed()) {
+                    result.confirm();
+                    return true;
+                }
+                try {
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle(getString(R.string.app_name))
+                            .setMessage(message)
+                            .setCancelable(true)
+                            .setPositiveButton(getLocalizedMsg("btn_ok"), (dialog, which) -> result.confirm())
+                            .setOnCancelListener(dialog -> result.confirm())
+                            .show();
+                } catch (Exception e) {
+                    result.confirm();
+                }
+                return true;
+            }
+        });
 
         rootLayout.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
         setContentView(rootLayout);
+
+        // Register Android 13-16 Predictive Back callback so Back works reliably on targetSdk 36!
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            OnBackInvokedCallback cb = this::handleBackNavigation;
+            backInvokedCallback = cb;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    cb
+            );
+        }
 
         // Permanently check for newer app updates on every launch!
         checkForAppUpdateOnLaunch();
@@ -382,11 +462,18 @@ public class MainActivity extends Activity {
         return "application/octet-stream";
     }
 
-    @SuppressWarnings("deprecation")
-    @Override
-    public void onBackPressed() {
+    private void handleBackNavigation() {
         if (webView == null) {
-            super.onBackPressed();
+            finish();
+            return;
+        }
+        String currentUrl = webView.getUrl();
+        if (currentUrl != null && currentUrl.contains("privacy.html")) {
+            if (webView.canGoBack()) {
+                webView.goBack();
+            } else {
+                webView.loadUrl(APP_START_URL);
+            }
             return;
         }
         webView.evaluateJavascript(
@@ -408,6 +495,12 @@ public class MainActivity extends Activity {
                     }
                 }
         );
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        handleBackNavigation();
     }
 
     public class CrazySnowballBridge {
@@ -473,6 +566,15 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedCallback != null) {
+            try {
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                        (OnBackInvokedCallback) backInvokedCallback
+                );
+            } catch (Exception ignored) {
+            }
+            backInvokedCallback = null;
+        }
         if (webView != null) {
             webView.destroy();
             webView = null;

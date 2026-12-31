@@ -8,8 +8,14 @@
  *   Free Bonus roulette chime, glacial obstacle shatter horn, and celebratory fanfares!
  */
 window.SnowAudio = (() => {
+  const SOUND_KEY = 'crazy_snowball_sound_v1';
   let ctx = null;
   let enabled = true;
+  try {
+    const saved = localStorage.getItem(SOUND_KEY);
+    if (saved === '0' || saved === 'false') enabled = false;
+  } catch { /* ignore */ }
+  let appPaused = false;
   let lastAiThrowMs = 0;
   let lastObsHitMs = 0;
   let lastNearMissMs = 0;
@@ -130,7 +136,7 @@ window.SnowAudio = (() => {
   }
 
   function playBgmStep() {
-    if (!bgmActive || !enabled) return;
+    if (!bgmActive || !enabled || appPaused) return;
     if (typeof document !== 'undefined' && document.hidden) return;
     const c = ensureCtx();
     if (!c || c.state !== 'running') return;
@@ -219,36 +225,42 @@ window.SnowAudio = (() => {
 
   function toggle() {
     enabled = !enabled;
+    try { localStorage.setItem(SOUND_KEY, enabled ? '1' : '0'); } catch { /* ignore */ }
     if (!enabled) {
       if (bgmTimer) {
         clearInterval(bgmTimer);
         bgmTimer = null;
       }
-    } else if (bgmActive) {
+    } else if (bgmActive && !appPaused) {
       ensureCtx();
       rescheduleBgmTimer();
     }
     return enabled;
   }
 
+  function setAppPaused(paused) {
+    appPaused = Boolean(paused);
+    if (appPaused) {
+      if (bgmTimer) {
+        clearInterval(bgmTimer);
+        bgmTimer = null;
+      }
+      if (ctx && ctx.state === 'running') {
+        ctx.suspend().catch(() => {});
+      }
+    } else if (enabled) {
+      if (ctx && ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      if (bgmActive && !bgmTimer) {
+        rescheduleBgmTimer();
+      }
+    }
+  }
+
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        if (bgmTimer) {
-          clearInterval(bgmTimer);
-          bgmTimer = null;
-        }
-        if (ctx && ctx.state === 'running') {
-          ctx.suspend().catch(() => {});
-        }
-      } else if (enabled) {
-        if (ctx && ctx.state === 'suspended') {
-          ctx.resume().catch(() => {});
-        }
-        if (bgmActive && !bgmTimer) {
-          rescheduleBgmTimer();
-        }
-      }
+      setAppPaused(document.hidden);
     });
   }
 
@@ -256,6 +268,7 @@ window.SnowAudio = (() => {
     init,
     isEnabled,
     toggle,
+    setAppPaused,
     startBgm,
     setBgmIntensity,
     stopBgm,

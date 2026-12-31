@@ -1541,9 +1541,9 @@ window.SnowChars = (() => {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawCharacter(ctx, canvas.width / 2, canvas.height * 0.62, {
+    drawCharacter(ctx, canvas.width * 0.46, canvas.height * 0.64, {
       spec,
-      scale,
+      scale: scale * 0.94,
       showMeTag: false,
       hasSnowball: true
     });

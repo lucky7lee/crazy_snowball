@@ -41,6 +41,7 @@ window.SnowMulti = (() => {
   };
 
   // Timers
+  let activeRoomTitle = '';
   let roomAnnounceTimer = null;
   let roomCleanupTimer = null;
   let hostAutoStartTimer = null;
@@ -254,6 +255,26 @@ window.SnowMulti = (() => {
   }
 
   // ==================== WAITING ROOM (CREATE / JOIN / 30s AUTO-START) ====================
+  function startRoomAnnounce(title) {
+    const profile = ui.getProfile();
+    activeRoomTitle = title;
+    const announce = () => {
+      if (phase !== 'WAITING' || !isHost || !roomId || oppInfo.nick) return;
+      sendMessage({
+        type: 'ANNOUNCE_ROOM',
+        roomId,
+        title: activeRoomTitle,
+        hostNick: profile.nickname,
+        hostStage: profile.highestStage,
+        hostCleared120: profile.cleared120,
+        hostGender: profile.gender
+      }, TOPIC_LOBBY);
+    };
+    clearInterval(roomAnnounceTimer);
+    announce();
+    roomAnnounceTimer = setInterval(announce, 2000);
+  }
+
   function createRoom(title) {
     const profile = ui.getProfile();
     isHost = true;
@@ -277,22 +298,7 @@ window.SnowMulti = (() => {
       startSec: 30
     });
 
-    const announce = () => {
-      if (phase !== 'WAITING' || !isHost || !roomId) return;
-      sendMessage({
-        type: 'ANNOUNCE_ROOM',
-        roomId,
-        title,
-        hostNick: profile.nickname,
-        hostStage: profile.highestStage,
-        hostCleared120: profile.cleared120,
-        hostGender: profile.gender
-      }, TOPIC_LOBBY);
-    };
-
-    clearInterval(roomAnnounceTimer);
-    announce();
-    roomAnnounceTimer = setInterval(announce, 2000);
+    startRoomAnnounce(title);
   }
 
   function joinRoom(room) {
@@ -728,7 +734,10 @@ window.SnowMulti = (() => {
         break;
 
       case 'GUEST_JOINED':
-        if (isHost && phase === 'WAITING') {
+        if (isHost && phase === 'WAITING' && !oppInfo.nick) {
+          // Immediately hide room from Lobby once full so a 3rd player can't hijack it!
+          clearInterval(roomAnnounceTimer);
+          sendMessage({ type: 'REMOVE_ROOM', roomId }, TOPIC_LOBBY);
           oppInfo = {
             nick: data.guestNick || '참가자',
             highestStage: data.guestStage || 1,
@@ -758,6 +767,8 @@ window.SnowMulti = (() => {
             oppInfo = { nick: '', highestStage: 1, cleared120: false, gender: 'female' };
             ui.toast(t('toastGuestLeftWait'), 'warn');
             ui.resetWaitingGuestSlot();
+            // Re-announce open room in Lobby now that guest slot is free again!
+            startRoomAnnounce(activeRoomTitle);
           }
         }
         break;

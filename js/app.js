@@ -1140,8 +1140,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Boot UI with auto-detected device language (KO / ES / EN)
+  // Boot UI with auto-detected device language (KO / ES / EN) & persisted sound state
   applyLanguageUI(I18N.getLang(), false);
+  syncSoundIcons();
 
   const abrupt = window.SnowStorage.consumeAbruptSession();
   if (abrupt) {

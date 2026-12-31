@@ -62,9 +62,12 @@ window.SnowEngine = (() => {
   let items = [];
   let scheduledDrops = [];
   let particles = [];
+  let popTexts = [];
   let footprints = [];
   let snowFlakes = [];
   let moveIndicator = null;
+  let screenShakeTimer = 0;
+  let screenShakeMag = 0;
   let nextSnowballId = 1;
   let nextItemId = 1;
   let lastSyncSentAt = 0;
@@ -267,6 +270,7 @@ window.SnowEngine = (() => {
     if (obstaclesCleared) return;
     obstaclesCleared = true;
     showdownBannerTimer = 2.8;
+    triggerScreenShake(5.5, 0.28);
 
     // Dramatic snow burst from every obstacle!
     obstacles.forEach((o) => {
@@ -414,8 +418,11 @@ window.SnowEngine = (() => {
     items = [];
     scheduledDrops = [];
     particles = [];
+    popTexts = [];
     footprints = [];
     moveIndicator = null;
+    screenShakeTimer = 0;
+    screenShakeMag = 0;
     nextSnowballId = 1;
     nextItemId = 1;
 
@@ -990,6 +997,17 @@ window.SnowEngine = (() => {
       p.vy += (p.g || 0) * dt;
       p.life -= dt;
       if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    for (let i = popTexts.length - 1; i >= 0; i--) {
+      const pt = popTexts[i];
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) popTexts.splice(i, 1);
+    }
+
+    if (screenShakeTimer > 0) {
+      screenShakeTimer = Math.max(0, screenShakeTimer - dt);
     }
 
     for (let i = footprints.length - 1; i >= 0; i--) {
@@ -2009,9 +2027,10 @@ window.SnowEngine = (() => {
         const d = Math.hypot(ch.x - sb.x, ch.y - sb.y);
         if (d < CHAR_RADIUS + SNOWBALL_RADIUS - 1) {
           if (ch.invincibleTimer > 0) {
-            // 10s Invincible Shield blocks the snowball harmlessly!
+            // Invincible Shield blocks the snowball harmlessly!
             spawnBurst(sb.x, sb.y, '#ffd43b', 16);
             spawnBurst(sb.x, sb.y, '#ffffff', 8);
+            spawnPopText(ch.x, ch.y - 26, '🛡️ BLOCK!', '#fbbf24', '#713f12');
             if (window.SnowAudio.shieldBlock) window.SnowAudio.shieldBlock();
             snowballs.splice(i, 1);
             break;
@@ -2026,6 +2045,14 @@ window.SnowEngine = (() => {
             const nowMs = Date.now();
             enemyKoStreak = (nowMs - lastKoTimeMs <= 4200) ? enemyKoStreak + 1 : 1;
             lastKoTimeMs = nowMs;
+            const koTxt = enemyKoStreak >= 2 ? `🔥 ${enemyKoStreak}x KO!` : '💥 KO!';
+            spawnPopText(ch.x, ch.y - 24, koTxt, enemyKoStreak >= 2 ? '#fbbf24' : '#38bdf8', '#0f294a');
+            triggerScreenShake(enemyKoStreak >= 2 ? 4.5 : 3.0, 0.16);
+          } else if (ch === localHero) {
+            spawnPopText(ch.x, ch.y - 24, '💫 OUT!', '#ff5964', '#4a0d19');
+            triggerScreenShake(6.0, 0.26);
+          } else {
+            spawnPopText(ch.x, ch.y - 24, '❄️ OUT', '#ff8fab', '#4a0d19');
           }
           window.SnowAudio.hitChar(isEnemyHit, ch === localHero, enemyKoStreak);
           // Clutch 1-vs-N alert when the user becomes the last survivor on their team!
@@ -2046,6 +2073,26 @@ window.SnowEngine = (() => {
         }
       }
     }
+  }
+
+  function triggerScreenShake(mag = 3.5, dur = 0.16) {
+    if (mag >= screenShakeMag || screenShakeTimer <= 0) {
+      screenShakeMag = mag;
+      screenShakeTimer = dur;
+    }
+  }
+
+  function spawnPopText(x, y, text, fillColor = '#38bdf8', strokeColor = '#152b4a') {
+    popTexts.push({
+      x,
+      y,
+      vy: isGuestView() ? 36 : -36,
+      text,
+      fillColor,
+      strokeColor,
+      life: 0.95,
+      maxLife: 0.95
+    });
   }
 
   function spawnBurst(x, y, color, count = 12) {
@@ -2092,6 +2139,12 @@ window.SnowEngine = (() => {
 
   function render() {
     if (!ctx) return;
+
+    ctx.save();
+    if (screenShakeTimer > 0) {
+      const sMag = screenShakeMag * Math.min(1, screenShakeTimer * 5);
+      ctx.translate((Math.random() - 0.5) * 2 * sMag, (Math.random() - 0.5) * 2 * sMag);
+    }
 
     // 1. Crisp Snowy Winter Ground
     const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
@@ -2280,11 +2333,23 @@ window.SnowEngine = (() => {
     drawList.sort((a, b) => a.sortY - b.sortY);
     drawList.forEach((item) => item.draw());
 
-    // 3. Flying Snowballs
+    // 3. Flying Snowballs (with subtle ice-comet motion trail for crystal-clear dodge tracking!)
     snowballs.forEach((sb) => {
       const sy = worldToScreenY(sb.y);
       const isMineTeam = sb.team === myTeam;
+      const spd = Math.hypot(sb.vx, sb.vy) || 1;
+      const dirX = sb.vx / spd;
+      const dirY = (isGuestView() ? -sb.vy : sb.vy) / spd;
       ctx.save();
+      for (let tIdx = 1; tIdx <= 2; tIdx++) {
+        ctx.fillStyle = isMineTeam
+          ? `rgba(116, 192, 252, ${0.34 - tIdx * 0.11})`
+          : `rgba(255, 117, 143, ${0.36 - tIdx * 0.11})`;
+        ctx.beginPath();
+        ctx.arc(sb.x - dirX * (tIdx * 8.5), sy - dirY * (tIdx * 8.5), SNOWBALL_RADIUS * (1 - tIdx * 0.22), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.fillStyle = 'rgba(26, 65, 112, 0.16)';
       ctx.beginPath();
       ctx.ellipse(sb.x, sy + 15, SNOWBALL_RADIUS * 0.85, 4, 0, 0, Math.PI * 2);
@@ -2304,7 +2369,7 @@ window.SnowEngine = (() => {
       ctx.restore();
     });
 
-    // 4. Particles
+    // 4. Particles & Floating Combat Pop-Text (KO! / BLOCK!)
     particles.forEach((p) => {
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2.2));
@@ -2312,6 +2377,25 @@ window.SnowEngine = (() => {
       ctx.beginPath();
       ctx.arc(p.x, worldToScreenY(p.y), p.r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    });
+
+    popTexts.forEach((pt) => {
+      const sy = worldToScreenY(pt.y);
+      const prog = 1 - pt.life / pt.maxLife;
+      const scalePop = prog < 0.18 ? (0.7 + (prog / 0.18) * 0.45) : (1.15 - Math.min(0.15, (prog - 0.18) * 0.3));
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, pt.life * 2.1));
+      ctx.translate(pt.x, sy);
+      ctx.scale(scalePop, scalePop);
+      ctx.font = '900 15px "Jua", "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = pt.strokeColor;
+      ctx.strokeText(pt.text, 0, 0);
+      ctx.fillStyle = pt.fillColor;
+      ctx.fillText(pt.text, 0, 0);
       ctx.restore();
     });
 
@@ -2323,6 +2407,7 @@ window.SnowEngine = (() => {
       ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
       ctx.fill();
     });
+    ctx.restore();
     ctx.restore();
   }
 
